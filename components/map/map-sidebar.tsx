@@ -77,7 +77,7 @@ export function MapSidebar({
 
       {/* Selected destination highlight card */}
       {selectedEntry && (
-        <div className="border-b border-border bg-crabby-cream/45 p-4">
+        <div className="space-y-2.5 border-b border-border bg-crabby-cream/45 p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <Badge className="bg-crabby-red text-white text-[10px]">
@@ -87,17 +87,17 @@ export function MapSidebar({
                 {selectedEntry.name}
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={() => onViewDetails(selectedEntry)}
-              className="shrink-0 rounded-lg bg-crabby-black px-2.5 py-1 text-xs font-semibold text-white hover:bg-crabby-black/90"
-            >
-              View Details
-            </button>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {selectedEntry.shortDescription}
           </p>
+          <button
+            type="button"
+            onClick={() => onViewDetails(selectedEntry)}
+            className="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-crabby-red px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-crabby-red/90 active:scale-[0.99]"
+          >
+            View Details
+          </button>
         </div>
       )}
 
