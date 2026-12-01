@@ -97,13 +97,13 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* iPhone-style bottom tab bar */}
+      {/* Floating glass pill mobile bottom navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border/80 bg-white/90 shadow-[0_-6px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden"
-        style={{ paddingBottom: "max(0.45rem, env(safe-area-inset-bottom))" }}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pt-2 md:hidden"
+        style={{ paddingBottom: "max(0.6rem, env(safe-area-inset-bottom))" }}
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 pt-1.5">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 rounded-[28px] border border-white/70 bg-white/75 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150">
           {MOBILE_TABS.map((tab) => {
             const active = isRouteActive(pathname, tab.href, tab.matchPrefix);
             const Icon = tab.icon;
@@ -114,21 +114,23 @@ export function Navbar() {
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex flex-col items-center justify-center rounded-2xl py-1 transition-all duration-150 active:scale-95",
+                  "flex flex-col items-center justify-center rounded-[20px] py-1.5 transition-all duration-150 active:scale-95",
                   active
                     ? "text-crabby-red"
-                    : "text-foreground/60 hover:text-crabby-black",
+                    : "text-crabby-black/65 hover:text-crabby-black",
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
-                    active ? "bg-crabby-cream" : "bg-transparent",
+                    "flex h-7 w-10 items-center justify-center rounded-full transition-all",
+                    active
+                      ? "bg-white/90 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,1)]"
+                      : "bg-transparent",
                   )}
                 >
                   <Icon
                     className="h-[18px] w-[18px]"
-                    strokeWidth={active ? 2.3 : 1.85}
+                    strokeWidth={active ? 2.35 : 1.85}
                   />
                 </span>
                 <span
