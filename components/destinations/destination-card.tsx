@@ -34,13 +34,12 @@ export function DestinationCard({ destination }: DestinationCardProps) {
   const priceText =
     destination.pricingUnit === "free"
       ? "Free entry"
-      : `${formatPHP(destination.estimatedPrice)}${
-          destination.pricingUnit === "per_person"
-            ? " / person"
-            : destination.pricingUnit === "per_room"
-              ? " / room"
-              : " / group"
-        }`;
+      : `${formatPHP(destination.estimatedPrice)}${destination.pricingUnit === "per_person"
+        ? " / person"
+        : destination.pricingUnit === "per_room"
+          ? " / room"
+          : " / group"
+      }`;
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden border-border bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
@@ -87,14 +86,13 @@ export function DestinationCard({ destination }: DestinationCardProps) {
         </p>
       </CardContent>
 
-      <CardFooter className="flex items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-5 py-3">
+      <CardFooter className="flex items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-5 py-3.5">
         <Dialog>
           <DialogTrigger
             render={
               <Button
-                variant="outline"
-                size="sm"
-                className="w-full border-crabby-black/15 font-semibold hover:border-crabby-red hover:text-crabby-red"
+                variant="default"
+                className="min-h-11 w-full rounded-xl bg-crabby-red px-5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-crabby-red/90 hover:shadow active:scale-[0.99]"
               />
             }
           >
@@ -189,20 +187,20 @@ export function DestinationCard({ destination }: DestinationCardProps) {
                 </div>
               )}
 
-              <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+              <div className="mt-3 flex w-full flex-col gap-3.5 border-t border-border/70 pt-5 sm:flex-row sm:items-stretch">
                 <Link
                   href={`/map?highlight=${destination.id}`}
-                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-4 text-sm font-semibold text-crabby-black hover:bg-muted"
+                  className="inline-flex min-h-13 w-full flex-1 items-center justify-center gap-2.5 rounded-xl border border-crabby-black/20 bg-white px-7 py-3 text-[15px] font-semibold text-crabby-black shadow-2xs transition-all hover:border-crabby-black/35 hover:bg-crabby-cream/45 active:scale-[0.99]"
                 >
-                  <Navigation className="h-4 w-4 text-crabby-red" />
-                  View on Map
+                  <Navigation className="h-[18px] w-[18px] shrink-0 text-crabby-red" />
+                  <span>View on Map</span>
                 </Link>
                 <Link
                   href="/plan"
-                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-crabby-red px-4 text-sm font-semibold text-white hover:bg-crabby-red/90"
+                  className="inline-flex min-h-13 w-full flex-1 items-center justify-center gap-2.5 rounded-xl bg-crabby-red px-7 py-3 text-[15px] font-semibold text-white shadow-sm transition-all hover:bg-crabby-red/90 hover:shadow active:scale-[0.99]"
                 >
-                  <Sparkles className="h-4 w-4" />
-                  Plan Trip Here
+                  <Sparkles className="h-[18px] w-[18px] shrink-0" />
+                  <span>Plan Trip Here</span>
                 </Link>
               </div>
             </div>
