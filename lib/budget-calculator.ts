@@ -19,6 +19,48 @@ const CATEGORY_LABELS: Record<ExpenseCategoryKey, string> = {
   activities: "Activities",
 };
 
+const WALKABLE_DOWNTOWN_IDS = new Set([
+  "fort-pilar",
+  "paseo-del-mar",
+  "paseo-food-stalls",
+  "paseo-knickerbocker-bar",
+  "jimmys-satti",
+  "andys-satti",
+  "downtown-halal-pyanggang",
+  "activity-vinta-sunset",
+  "stay-budget-pension",
+  "stay-comfort-hotel",
+]);
+
+export function estimateLandTransitForStop(
+  destinationId: string,
+  travelers: number,
+  expenseCategory: ExpenseCategoryKey,
+  previousDestinationId?: string | null,
+): number {
+  if (expenseCategory === "accommodation") return 0;
+
+  // Walking between adjacent downtown/waterfront spots is free
+  if (
+    previousDestinationId &&
+    WALKABLE_DOWNTOWN_IDS.has(previousDestinationId) &&
+    WALKABLE_DOWNTOWN_IDS.has(destinationId)
+  ) {
+    return 0;
+  }
+
+  if (destinationId === "merloquet-falls") {
+    const bus = getTransportCalculationById("bus-sibulao", travelers);
+    const habal = getTransportCalculationById("habal-habal", travelers);
+    const busRoundtrip = (bus?.groupCostTypical ?? 80 * travelers) * 2;
+    const habalCost = habal?.groupCostTypical ?? 400;
+    return busRoundtrip + habalCost;
+  }
+
+  // Indicative local jeepney fare (~₱15/person)
+  return 15 * Math.max(1, travelers);
+}
+
 export function calculateBudgetSummary(
   prefs: TripPreferences,
   itinerary: ItineraryItem[],
@@ -38,6 +80,7 @@ export function calculateBudgetSummary(
 
   // Track unique boat IDs per day so a boat trip isn't double-counted
   const countedBoatsPerDay = new Set<string>();
+  const lastDestByDay = new Map<number, string>();
 
   for (const item of itinerary) {
     const entry = allEntries.find((e) => e.id === item.destinationId);
@@ -60,18 +103,17 @@ export function calculateBudgetSummary(
       totalsByCategory[item.expenseCategory] += item.estimatedGroupCost;
     }
 
-    // Add indicative land transit estimate per itinerary stop (except overnight accommodation line)
+    const prevDest = lastDestByDay.get(item.day) ?? null;
+    const landCost = estimateLandTransitForStop(
+      item.destinationId,
+      travelers,
+      item.expenseCategory,
+      prevDest,
+    );
+    totalsByCategory.transportation += landCost;
+
     if (item.expenseCategory !== "accommodation") {
-      if (item.destinationId === "merloquet-falls") {
-        const bus = getTransportCalculationById("bus-sibulao", travelers);
-        const habal = getTransportCalculationById("habal-habal", travelers);
-        const busRoundtrip = (bus?.groupCostTypical ?? 80 * travelers) * 2;
-        const habalCost = habal?.groupCostTypical ?? 400;
-        totalsByCategory.transportation += busRoundtrip + habalCost;
-      } else {
-        // Indicative local jeepney/short transit hop per stop
-        totalsByCategory.transportation += 15 * travelers;
-      }
+      lastDestByDay.set(item.day, item.destinationId);
     }
   }
 
@@ -106,7 +148,7 @@ export function calculateBudgetSummary(
 
   const cheaperAlternatives: BudgetAlternativeSuggestion[] = [];
 
-  if (isOverBudget || utilizationPercent >= 80) {
+  if (utilizationPercent >= 75) {
     if (itinerary.some((i) => i.destinationId === "alavar-seafood")) {
       cheaperAlternatives.push({
         title: "Swap Alavar Seafood for Downtown Satti or Pyanggang",
@@ -128,23 +170,11 @@ export function calculateBudgetSummary(
       });
     }
 
-    if (
-      itinerary.some((i) => i.destinationId === "merloquet-falls") &&
-      travelers > 1
-    ) {
-      cheaperAlternatives.push({
-        title: "Take the Rural Bus + Shared Habal-habal",
-        description:
-          "Taking the ~₱80 bus to Sibulao junction before chartering habal-habal saves significantly compared to private city van hires.",
-        potentialSavings: 300,
-      });
-    }
-
     if (cheaperAlternatives.length === 0) {
       cheaperAlternatives.push({
-        title: "Prioritize Free Heritage & Park Stops",
-        description: `Fort Pilar, Paseo del Mar, Pasonanca Park, and Yakan Village have free entry and keep your ${formatPHP(totalGroupBudget)} budget intact.`,
-        potentialSavings: 200 * travelers,
+        title: "Pair Walkable Waterfront Heritage Stops",
+        description: `Combining Fort Pilar, Paseo del Mar, and downtown satti spots lets you walk between stops (₱0 transit) and keep extra buffer inside your ${formatPHP(totalGroupBudget)} budget.`,
+        potentialSavings: 15 * travelers * 2,
       });
     }
   }

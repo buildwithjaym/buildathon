@@ -237,15 +237,29 @@ export function generateRecommendations(
       continue;
     }
 
-    // Hard constraint 4: Cost feasibility (do not recommend single item whose minimum cost exceeds total group budget)
+    // Hard constraint 4: Strict cost feasibility including minimum required land transit
     const { groupCost, perPersonCost, includesBoatCost } =
       computeEntryEstimatedCost(entry, prefs.travelers);
 
-    if (groupCost > totalGroupBudget) {
+    let minTransitCost = 0;
+    if (entry.serviceType !== "Hotels and Accommodation") {
+      if (entry.id === "merloquet-falls") {
+        const bus = getTransportCalculationById("bus-sibulao", prefs.travelers);
+        const habal = getTransportCalculationById("habal-habal", prefs.travelers);
+        minTransitCost =
+          (bus?.groupCostTypical ?? 80 * prefs.travelers) * 2 +
+          (habal?.groupCostTypical ?? 400);
+      } else {
+        minTransitCost = 15 * prefs.travelers;
+      }
+    }
+
+    const fullVisitGroupCost = groupCost + minTransitCost;
+    if (fullVisitGroupCost > totalGroupBudget) {
       excludedItems.push({
         id: entry.id,
         name: entry.name,
-        reason: `Estimated group cost (${formatPHP(groupCost)}) exceeds your total budget (${formatPHP(totalGroupBudget)}).`,
+        reason: `Estimated visit + transit cost (${formatPHP(fullVisitGroupCost)}) exceeds your ${formatPHP(totalGroupBudget)} budget.`,
       });
       continue;
     }

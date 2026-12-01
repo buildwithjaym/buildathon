@@ -1,3 +1,4 @@
+import { calculateBudgetSummary } from "@/lib/budget-calculator";
 import { getAllTourismEntries } from "@/lib/recommendation-engine";
 import {
   chooseBestLandTransportForGroup,
@@ -11,6 +12,20 @@ import type {
   RecommendationItem,
 } from "@/types/recommendation";
 import type { TripPreferences } from "@/types/trip";
+
+const SLOT_ORDER: Record<ItinerarySlot, number> = {
+  Morning: 0,
+  Lunch: 1,
+  Afternoon: 2,
+  Evening: 3,
+};
+
+function sortItineraryItems(items: ItineraryItem[]): ItineraryItem[] {
+  return [...items].sort((a, b) => {
+    if (a.day !== b.day) return a.day - b.day;
+    return SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot];
+  });
+}
 
 function mapServiceToExpenseCategory(
   rec: RecommendationItem,
@@ -47,7 +62,7 @@ function getLandTransportEstimateForDestination(
   if (!bestLand) {
     return {
       groupCost: 15 * travelers,
-      note: "Suggested transit: Public jeepney or short tricycle ride (confirm fare before boarding).",
+      note: "Suggested transit: Public jeepney or walkable downtown stop (confirm fare before boarding).",
     };
   }
 
@@ -75,8 +90,6 @@ export function buildItineraryItemFromRecommendation(
     perPersonBudget,
   );
 
-  // Separate boat or land transport cleanly inside note; item cost tracks its primary fee
-  // If it has an associated boat, rec.estimatedGroupCost already includes boat + entrance.
   const isShared =
     Boolean(rec.associatedBoatId) ||
     rec.pricingUnit === "per_group" ||
@@ -111,6 +124,22 @@ export function buildItineraryItemFromRecommendation(
   };
 }
 
+/**
+ * Checks whether adding `candidate` keeps the ENTIRE itinerary's true cost
+ * (including entrance fees, boats, meals, stays, AND land transit) strictly
+ * less than or equal to the user's available budget.
+ */
+export function fitsWithinStrictBudget(
+  prefs: TripPreferences,
+  currentItems: ItineraryItem[],
+  candidate: ItineraryItem,
+): boolean {
+  const { totalGroupBudget } = getBudgetTotals(prefs);
+  const simulated = sortItineraryItems([...currentItems, candidate]);
+  const summary = calculateBudgetSummary(prefs, simulated);
+  return summary.totalGroupExpenses <= totalGroupBudget;
+}
+
 export function generateItinerary(
   prefs: TripPreferences,
   recommendations: RecommendationItem[],
@@ -131,175 +160,169 @@ export function generateItinerary(
     (r) => r.serviceType === "Hotels and Accommodation",
   );
 
-  const items: ItineraryItem[] = [];
+  let items: ItineraryItem[] = [];
   const usedAttractions = new Set<string>();
-  let runningBudgetUsed = 0;
 
-  // Pick budget-appropriate food items (never blow the whole budget on one meal)
-  const sortedAffordableFoods = [...foods].sort((a, b) => {
-    const aScore = a.matchScore - (a.estimatedGroupCost > totalGroupBudget * 0.35 ? 25 : 0);
-    const bScore = b.matchScore - (b.estimatedGroupCost > totalGroupBudget * 0.35 ? 25 : 0);
-    return bScore - aScore;
-  });
-
-  const pickNextAttraction = (preferLong: boolean): RecommendationItem | null => {
-    const candidates = attractions.filter((a) => !usedAttractions.has(a.id));
-    if (candidates.length === 0) return null;
-
-    if (preferLong) {
-      const longOne = candidates.find((c) => c.recommendedDurationMinutes >= 200);
-      if (longOne) return longOne;
-    } else {
-      const shortOne = candidates.find((c) => c.recommendedDurationMinutes < 200);
-      if (shortOne) return shortOne;
+  const tryAddIfWithinBudget = (candidate: ItineraryItem): boolean => {
+    if (fitsWithinStrictBudget(prefs, items, candidate)) {
+      items = sortItineraryItems([...items, candidate]);
+      return true;
     }
-    return candidates[0];
+    return false;
   };
 
-  for (let day = 1; day <= days; day++) {
-    // Morning attraction
-    const morningDest = pickNextAttraction(true);
-    let dayHasLongTrip = false;
+  // Reserve accommodation first for multi-day trips when Hotels are requested,
+  // choosing the best-matching stay that fits comfortably within budget.
+  if (days > 1 && stays.length > 0 && prefs.services.includes("Hotels and Accommodation")) {
+    const nights = days - 1;
+    const affordableStay = [...stays]
+      .sort((a, b) => a.estimatedGroupCost - b.estimatedGroupCost)
+      .find((stay) => stay.estimatedGroupCost * nights <= totalGroupBudget * 0.75)
+      ?? [...stays].sort((a, b) => a.estimatedGroupCost - b.estimatedGroupCost)[0];
 
-    if (morningDest) {
-      usedAttractions.add(morningDest.id);
-      dayHasLongTrip = morningDest.recommendedDurationMinutes >= 240;
-      const item = buildItineraryItemFromRecommendation(
-        morningDest,
-        day,
-        "Morning",
-        travelers,
-        perPersonBudget,
-      );
-      items.push(item);
-      runningBudgetUsed += item.estimatedGroupCost;
-    }
-
-    // Lunch food stop (if Restaurants and Food selected or available)
-    if (sortedAffordableFoods.length > 0 && prefs.services.includes("Restaurants and Food")) {
-      const affordableLunch =
-        sortedAffordableFoods.find(
-          (f) => runningBudgetUsed + f.estimatedGroupCost <= totalGroupBudget * 0.9,
-        ) ?? sortedAffordableFoods[sortedAffordableFoods.length - 1];
-
-      if (affordableLunch) {
-        const lunchItem = buildItineraryItemFromRecommendation(
-          affordableLunch,
-          day,
-          "Lunch",
-          travelers,
-          perPersonBudget,
-        );
-        items.push(lunchItem);
-        runningBudgetUsed += lunchItem.estimatedGroupCost;
-      }
-    }
-
-    // Afternoon attraction (only if morning wasn't a full-day excursion like Merloquet Falls / Once Islas, or pick a light nearby stop)
-    const afternoonDest = dayHasLongTrip
-      ? attractions.find(
-          (a) =>
-            !usedAttractions.has(a.id) &&
-            a.recommendedDurationMinutes <= 90 &&
-            (a.id === "paseo-del-mar" || a.id === "fort-pilar"),
-        ) ?? null
-      : pickNextAttraction(false);
-
-    if (afternoonDest) {
-      usedAttractions.add(afternoonDest.id);
-      const item = buildItineraryItemFromRecommendation(
-        afternoonDest,
-        day,
-        "Afternoon",
-        travelers,
-        perPersonBudget,
-      );
-      items.push(item);
-      runningBudgetUsed += item.estimatedGroupCost;
-    }
-
-    // Evening: either Paseo del Mar / light stroll or dinner/merienda, plus stay if Hotels selected and multi-day
-    const eveningFood =
-      sortedAffordableFoods.length > 1
-        ? sortedAffordableFoods[1]
-        : sortedAffordableFoods[0];
-
-    if (
-      eveningFood &&
-      prefs.services.includes("Restaurants and Food") &&
-      runningBudgetUsed + eveningFood.estimatedGroupCost <= totalGroupBudget
-    ) {
-      const dinnerItem = buildItineraryItemFromRecommendation(
-        eveningFood,
-        day,
-        "Evening",
-        travelers,
-        perPersonBudget,
-      );
-      items.push(dinnerItem);
-      runningBudgetUsed += dinnerItem.estimatedGroupCost;
-    } else {
-      const eveningDest = pickNextAttraction(false);
-      if (eveningDest) {
-        usedAttractions.add(eveningDest.id);
-        const item = buildItineraryItemFromRecommendation(
-          eveningDest,
-          day,
+    if (affordableStay) {
+      for (let night = 1; night <= nights; night++) {
+        const stayItem = buildItineraryItemFromRecommendation(
+          affordableStay,
+          night,
           "Evening",
           travelers,
           perPersonBudget,
         );
-        items.push(item);
-        runningBudgetUsed += item.estimatedGroupCost;
+        stayItem.title = `${affordableStay.name} (Night ${night})`;
+        tryAddIfWithinBudget(stayItem);
       }
     }
+  }
 
-    // Add overnight stay for nights < durationDays when Hotels and Accommodation is requested
-    if (
-      day < days &&
-      stays.length > 0 &&
-      prefs.services.includes("Hotels and Accommodation")
-    ) {
-      const stay = stays[0];
-      const stayItem = buildItineraryItemFromRecommendation(
-        stay,
+  // Sort foods balancing match score and affordability so tight budgets still get local eats
+  const sortedFoods = [...foods].sort((a, b) => {
+    const aPenalty = a.estimatedGroupCost > totalGroupBudget * 0.35 ? 30 : 0;
+    const bPenalty = b.estimatedGroupCost > totalGroupBudget * 0.35 ? 30 : 0;
+    const diff = b.matchScore - bPenalty - (a.matchScore - aPenalty);
+    if (diff !== 0) return diff;
+    return a.estimatedGroupCost - b.estimatedGroupCost;
+  });
+
+  const pickFittingAttraction = (
+    day: number,
+    slot: ItinerarySlot,
+    preferLong: boolean,
+    restrictQuickWaterfront = false,
+  ): boolean => {
+    let candidates = attractions.filter((a) => !usedAttractions.has(a.id));
+    if (restrictQuickWaterfront) {
+      candidates = candidates.filter(
+        (a) =>
+          a.recommendedDurationMinutes <= 90 &&
+          (a.id === "paseo-del-mar" ||
+            a.id === "fort-pilar" ||
+            a.id === "activity-vinta-sunset"),
+      );
+    }
+
+    const ordered = [...candidates].sort((a, b) => {
+      if (preferLong) {
+        const aLong = a.recommendedDurationMinutes >= 200 ? 1 : 0;
+        const bLong = b.recommendedDurationMinutes >= 200 ? 1 : 0;
+        if (aLong !== bLong) return bLong - aLong;
+      } else {
+        const aShort = a.recommendedDurationMinutes < 200 ? 1 : 0;
+        const bShort = b.recommendedDurationMinutes < 200 ? 1 : 0;
+        if (aShort !== bShort) return bShort - aShort;
+      }
+      return b.matchScore - a.matchScore;
+    });
+
+    for (const candidateRec of ordered) {
+      const candidateItem = buildItineraryItemFromRecommendation(
+        candidateRec,
         day,
-        "Evening",
+        slot,
         travelers,
         perPersonBudget,
       );
-      stayItem.title = `${stay.name} (Night ${day})`;
-      items.push(stayItem);
-      runningBudgetUsed += stayItem.estimatedGroupCost;
+      if (tryAddIfWithinBudget(candidateItem)) {
+        usedAttractions.add(candidateRec.id);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const pickFittingFood = (
+    day: number,
+    slot: ItinerarySlot,
+    excludeIds: Set<string>,
+  ): boolean => {
+    if (!prefs.services.includes("Restaurants and Food") || sortedFoods.length === 0) {
+      return false;
+    }
+
+    // Try non-repeated food spots first, then allow repeating affordable favorites on multi-day trips
+    const primary = sortedFoods.filter((f) => !excludeIds.has(f.id));
+    const fallback = sortedFoods.filter((f) => excludeIds.has(f.id));
+    const ordered = [...primary, ...fallback];
+
+    for (const foodRec of ordered) {
+      const foodItem = buildItineraryItemFromRecommendation(
+        foodRec,
+        day,
+        slot,
+        travelers,
+        perPersonBudget,
+      );
+      if (tryAddIfWithinBudget(foodItem)) {
+        excludeIds.add(foodRec.id);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (let day = 1; day <= days; day++) {
+    const usedFoodToday = new Set<string>();
+
+    // Morning attraction
+    const beforeCount = items.length;
+    pickFittingAttraction(day, "Morning", true);
+    const addedMorning = items.length > beforeCount;
+    const morningItem = addedMorning
+      ? items.find((i) => i.day === day && i.slot === "Morning")
+      : null;
+    const morningRec = morningItem
+      ? attractions.find((a) => a.id === morningItem.destinationId)
+      : null;
+    const dayHasLongTrip = (morningRec?.recommendedDurationMinutes ?? 0) >= 240;
+
+    // Lunch food stop (only added if strictly within remaining budget!)
+    pickFittingFood(day, "Lunch", usedFoodToday);
+
+    // Afternoon attraction
+    pickFittingAttraction(day, "Afternoon", false, dayHasLongTrip);
+
+    // Evening food or waterfront attraction (strictly within budget!)
+    const addedEveningFood = pickFittingFood(day, "Evening", usedFoodToday);
+    if (!addedEveningFood) {
+      pickFittingAttraction(day, "Evening", false, true);
     }
   }
 
-  // Fallback if user selected only Accommodation or Transportation Guide without Attractions/Food
-  if (items.length === 0 && recommendations.length > 0) {
-    const first = recommendations[0];
-    items.push(
-      buildItineraryItemFromRecommendation(
-        first,
-        1,
-        "Morning",
-        travelers,
-        perPersonBudget,
-      ),
-    );
+  // Final safety invariant: trim highest-cost item if any rounding/edge case ever exceeded budget
+  while (items.length > 0) {
+    const check = calculateBudgetSummary(prefs, items);
+    if (check.totalGroupExpenses <= totalGroupBudget) break;
+    // Remove the most expensive item
+    let maxIdx = 0;
+    for (let i = 1; i < items.length; i++) {
+      if (items[i].estimatedGroupCost > items[maxIdx].estimatedGroupCost) {
+        maxIdx = i;
+      }
+    }
+    items = items.filter((_, idx) => idx !== maxIdx);
   }
 
-  // Ensure deterministic slot ordering per day
-  const slotOrder: Record<ItinerarySlot, number> = {
-    Morning: 0,
-    Lunch: 1,
-    Afternoon: 2,
-    Evening: 3,
-  };
-
-  return items.sort((a, b) => {
-    if (a.day !== b.day) return a.day - b.day;
-    return slotOrder[a.slot] - slotOrder[b.slot];
-  });
+  return sortItineraryItems(items);
 }
 
 export function createItineraryItemByDestinationId(
