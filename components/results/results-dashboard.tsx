@@ -1,0 +1,505 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Calendar,
+  Compass,
+  MapPin,
+  PiggyBank,
+  Route,
+  SlidersHorizontal,
+  Sparkles,
+  Users,
+  Utensils,
+  Wallet,
+} from "lucide-react";
+import { CrabbyAssistant } from "@/components/brand/crabby-assistant";
+import { CrabbyMascot } from "@/components/brand/crabby-mascot";
+import { BudgetSummaryView } from "@/components/budget/budget-summary";
+import { ItineraryTimeline } from "@/components/itinerary/itinerary-timeline";
+import { RecommendationCard } from "@/components/results/recommendation-card";
+import { TransportCalculatorPanel } from "@/components/results/transport-calculator-panel";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { calculateBudgetSummary } from "@/lib/budget-calculator";
+import {
+  createItineraryItemByDestinationId,
+  generateItinerary,
+} from "@/lib/itinerary-generator";
+import { generateRecommendations } from "@/lib/recommendation-engine";
+import {
+  hashPreferences,
+  loadItinerary,
+  loadTripPreferences,
+  saveItinerary,
+  saveTripPreferences,
+} from "@/lib/storage";
+import { formatPHP, getBudgetTotals, getDefaultPresetPreferences } from "@/lib/utils";
+import type { ItineraryItem, RecommendationItem } from "@/types/recommendation";
+import type { TripPreferences } from "@/types/trip";
+
+const TourismMap = dynamic(
+  () => import("@/components/map/tourism-map").then((m) => m.TourismMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[480px] items-center justify-center rounded-2xl border border-border bg-white text-sm text-muted-foreground">
+        Loading interactive Zamboanga map...
+      </div>
+    ),
+  },
+);
+
+export function ResultsDashboard() {
+  const [hydrated, setHydrated] = useState(false);
+  const [prefs, setPrefs] = useState<TripPreferences | null>(null);
+  const [itinerary, setItinerary] = useState<ItineraryItem[]>([]);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [mapHighlightId, setMapHighlightId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const savedPrefs = loadTripPreferences();
+      if (!savedPrefs) {
+        setHydrated(true);
+        return;
+      }
+
+      setPrefs(savedPrefs);
+      const savedItin = loadItinerary();
+      const currentHash = hashPreferences(savedPrefs);
+
+      if (savedItin && savedItin.prefHash === currentHash) {
+        setItinerary(savedItin.items);
+      } else {
+        const recResult = generateRecommendations(savedPrefs);
+        const generated = generateItinerary(
+          savedPrefs,
+          recResult.recommendations,
+        );
+        setItinerary(generated);
+        saveItinerary(generated, currentHash);
+      }
+      setHydrated(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const recResult = useMemo(() => {
+    if (!prefs) return null;
+    return generateRecommendations(prefs);
+  }, [prefs]);
+
+  const budgetSummary = useMemo(() => {
+    if (!prefs) return null;
+    return calculateBudgetSummary(prefs, itinerary);
+  }, [prefs, itinerary]);
+
+  const updateItineraryAndPersist = (nextItems: ItineraryItem[]) => {
+    setItinerary(nextItems);
+    if (prefs) {
+      saveItinerary(nextItems, hashPreferences(prefs));
+    }
+  };
+
+  const handleAddRecommendation = (item: RecommendationItem) => {
+    if (!prefs || !recResult) return;
+    const defaultSlot =
+      item.serviceType === "Restaurants and Food" ? "Lunch" : "Afternoon";
+    const created = createItineraryItemByDestinationId(
+      item.id,
+      1,
+      defaultSlot,
+      prefs,
+      recResult.recommendations,
+    );
+    if (!created) return;
+    updateItineraryAndPersist([...itinerary, created]);
+  };
+
+  const handleRemoveByDestination = (destinationId: string) => {
+    updateItineraryAndPersist(
+      itinerary.filter((i) => i.destinationId !== destinationId),
+    );
+  };
+
+  const handleResetItinerary = () => {
+    if (!prefs || !recResult) return;
+    const generated = generateItinerary(prefs, recResult.recommendations);
+    updateItineraryAndPersist(generated);
+  };
+
+  const handleViewOnMap = (destinationId: string) => {
+    setMapHighlightId(destinationId);
+    setActiveTab("map");
+  };
+
+  const handleQuickDemoLoad = (preset: "solo" | "barkada") => {
+    const demoPrefs = getDefaultPresetPreferences(preset);
+    const recs = generateRecommendations(demoPrefs);
+    const generated = generateItinerary(demoPrefs, recs.recommendations);
+    saveTripPreferences(demoPrefs);
+    saveItinerary(generated, hashPreferences(demoPrefs));
+    setPrefs(demoPrefs);
+    setItinerary(generated);
+  };
+
+  if (!hydrated) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-12 text-center text-sm text-muted-foreground">
+        Loading your saved Zamboanga trip...
+      </div>
+    );
+  }
+
+  if (!prefs || !recResult || !budgetSummary) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <div className="flex flex-col items-center rounded-3xl border border-border bg-white p-8 shadow-sm">
+          <CrabbyMascot size="lg" animate />
+          <h1 className="mt-5 text-2xl font-extrabold text-crabby-black">
+            No Zamboanga trip generated yet!
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Customize your trip preferences in the planner or load one of our
+            instant demo trips below.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/plan"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-crabby-red px-5 text-sm font-bold text-white shadow-sm hover:bg-crabby-red/90"
+            >
+              <Sparkles className="h-4 w-4" />
+              Open Trip Planner
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleQuickDemoLoad("solo")}
+              className="h-11 font-semibold"
+            >
+              Load Solo Explorer (₱1,000)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleQuickDemoLoad("barkada")}
+              className="h-11 font-semibold"
+            >
+              Load Barkada Adventure (₱4,000)
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { totalGroupBudget, perPersonBudget } = getBudgetTotals(prefs);
+  const itineraryDestIds = new Set(itinerary.map((i) => i.destinationId));
+
+  const showAttractionsTab =
+    prefs.services.includes("Tourist Attractions") ||
+    prefs.services.includes("Activities and Experiences") ||
+    prefs.services.includes("Hotels and Accommodation");
+  const showFoodTab = prefs.services.includes("Restaurants and Food");
+  const showTransportTab = prefs.services.includes("Transportation Guide");
+
+  const attractionAndStayRecs = recResult.recommendations.filter(
+    (r) => r.serviceType !== "Restaurants and Food",
+  );
+  const foodRecs = recResult.recommendations.filter(
+    (r) => r.serviceType === "Restaurants and Food",
+  );
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      {/* Summary Header */}
+      <section className="rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-7">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-4">
+            <CrabbyMascot size="md" className="shrink-0" />
+            <div>
+              <Badge className="bg-crabby-cream text-crabby-black">
+                Personalized Zamboanga Plan
+              </Badge>
+              <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-crabby-black sm:text-3xl">
+                Your Zamboanga adventure is ready! Let&apos;s make every peso
+                count.
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Showing {recResult.recommendations.length} matched
+                recommendations across your selected services.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/plan"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-white px-4 text-sm font-semibold text-crabby-black hover:bg-muted"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-crabby-red" />
+              Edit Preferences
+            </Link>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-5 sm:grid-cols-5">
+          <div className="rounded-xl bg-muted/35 p-3">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <MapPin className="h-3.5 w-3.5 text-crabby-red" />
+              Destination
+            </p>
+            <p className="mt-1 text-sm font-extrabold text-crabby-black">
+              {prefs.destination}
+            </p>
+          </div>
+          <div className="rounded-xl bg-muted/35 p-3">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <Users className="h-3.5 w-3.5 text-crabby-green" />
+              Travelers
+            </p>
+            <p className="mt-1 text-sm font-extrabold text-crabby-black">
+              {prefs.travelers} ({prefs.travelerPreset})
+            </p>
+          </div>
+          <div className="rounded-xl bg-muted/35 p-3">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <Calendar className="h-3.5 w-3.5 text-crabby-red" />
+              Duration
+            </p>
+            <p className="mt-1 text-sm font-extrabold text-crabby-black">
+              {prefs.durationDays} Day{prefs.durationDays > 1 ? "s" : ""}
+            </p>
+          </div>
+          <div className="rounded-xl bg-muted/35 p-3">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <Wallet className="h-3.5 w-3.5 text-crabby-green" />
+              Available Budget
+            </p>
+            <p className="mt-1 font-mono text-sm font-extrabold text-crabby-red">
+              {formatPHP(totalGroupBudget)}
+              <span className="ml-1 text-[11px] font-medium text-muted-foreground">
+                ({formatPHP(perPersonBudget)}/pax)
+              </span>
+            </p>
+          </div>
+          <div className="col-span-2 rounded-xl bg-crabby-cream/65 p-3 sm:col-span-1">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <Compass className="h-3.5 w-3.5 text-crabby-red" />
+              Matches
+            </p>
+            <p className="mt-1 text-sm font-extrabold text-crabby-black">
+              {recResult.recommendations.length} Recommended
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Low match or Exclusion Alert */}
+      {(!recResult.hasSufficientMatches || recResult.excludedItems.length > 0) && (
+        <div className="space-y-3">
+          {!recResult.hasSufficientMatches && recResult.guidanceMessage && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div>
+                <p className="font-bold">Limited matches for current constraints</p>
+                <p className="mt-0.5">{recResult.guidanceMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {recResult.excludedItems.length > 0 && (
+            <div className="rounded-2xl border border-border bg-white p-4 text-xs">
+              <p className="font-bold text-crabby-black">
+                Filtered Out by Crabby Safety & Budget Rules (
+                {recResult.excludedItems.length})
+              </p>
+              <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                {recResult.excludedItems.map((ex) => (
+                  <li key={ex.id}>
+                    • <strong>{ex.name}:</strong> {ex.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Results Navigation Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
+        <div className="overflow-x-auto pb-1">
+          <TabsList className="h-auto w-max min-w-full justify-start gap-1 rounded-xl bg-white p-1.5 border border-border">
+            <TabsTrigger value="overview" className="px-3.5 py-2 text-xs sm:text-sm">
+              <Sparkles className="h-3.5 w-3.5" />
+              Overview
+            </TabsTrigger>
+            <TabsTrigger value="itinerary" className="px-3.5 py-2 text-xs sm:text-sm">
+              <Calendar className="h-3.5 w-3.5" />
+              Itinerary ({itinerary.length})
+            </TabsTrigger>
+            <TabsTrigger value="map" className="px-3.5 py-2 text-xs sm:text-sm">
+              <MapPin className="h-3.5 w-3.5" />
+              Map
+            </TabsTrigger>
+            {showAttractionsTab && (
+              <TabsTrigger
+                value="attractions"
+                className="px-3.5 py-2 text-xs sm:text-sm"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                Attractions ({attractionAndStayRecs.length})
+              </TabsTrigger>
+            )}
+            {showFoodTab && (
+              <TabsTrigger value="food" className="px-3.5 py-2 text-xs sm:text-sm">
+                <Utensils className="h-3.5 w-3.5" />
+                Food ({foodRecs.length})
+              </TabsTrigger>
+            )}
+            {showTransportTab && (
+              <TabsTrigger
+                value="transportation"
+                className="px-3.5 py-2 text-xs sm:text-sm"
+              >
+                <Route className="h-3.5 w-3.5" />
+                Transportation
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="budget" className="px-3.5 py-2 text-xs sm:text-sm">
+              <PiggyBank className="h-3.5 w-3.5" />
+              Budget
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        {/* 1. OVERVIEW TAB */}
+        <TabsContent value="overview" className="space-y-8">
+          <BudgetSummaryView summary={budgetSummary} />
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-extrabold text-crabby-black">
+                Top Personalized Recommendations
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab("itinerary")}
+              >
+                Customize Itinerary
+              </Button>
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {recResult.recommendations.slice(0, 6).map((item) => (
+                <RecommendationCard
+                  key={item.id}
+                  item={item}
+                  travelers={prefs.travelers}
+                  inItinerary={itineraryDestIds.has(item.id)}
+                  onAddToItinerary={handleAddRecommendation}
+                  onRemoveFromItinerary={handleRemoveByDestination}
+                  onViewOnMap={handleViewOnMap}
+                />
+              ))}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* 2. ITINERARY TAB */}
+        <TabsContent value="itinerary">
+          <ItineraryTimeline
+            prefs={prefs}
+            items={itinerary}
+            recommendations={recResult.recommendations}
+            onUpdateItems={updateItineraryAndPersist}
+            onReset={handleResetItinerary}
+            onViewMap={handleViewOnMap}
+          />
+        </TabsContent>
+
+        {/* 3. MAP TAB */}
+        <TabsContent value="map">
+          <TourismMap initialHighlightId={mapHighlightId} compactHeight />
+        </TabsContent>
+
+        {/* 4. ATTRACTIONS TAB */}
+        {showAttractionsTab && (
+          <TabsContent value="attractions">
+            {attractionAndStayRecs.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-white p-10 text-center text-sm text-muted-foreground">
+                No attractions or stays fit your current budget cap. Try
+                increasing your budget in the planner.
+              </div>
+            ) : (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {attractionAndStayRecs.map((item) => (
+                  <RecommendationCard
+                    key={item.id}
+                    item={item}
+                    travelers={prefs.travelers}
+                    inItinerary={itineraryDestIds.has(item.id)}
+                    onAddToItinerary={handleAddRecommendation}
+                    onRemoveFromItinerary={handleRemoveByDestination}
+                    onViewOnMap={handleViewOnMap}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        )}
+
+        {/* 5. FOOD TAB */}
+        {showFoodTab && (
+          <TabsContent value="food">
+            {foodRecs.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-white p-10 text-center text-sm text-muted-foreground">
+                No food stops matched your allergy/dietary and budget filters.
+                Try adjusting your dietary preferences in the planner.
+              </div>
+            ) : (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {foodRecs.map((item) => (
+                  <RecommendationCard
+                    key={item.id}
+                    item={item}
+                    travelers={prefs.travelers}
+                    inItinerary={itineraryDestIds.has(item.id)}
+                    onAddToItinerary={handleAddRecommendation}
+                    onRemoveFromItinerary={handleRemoveByDestination}
+                    onViewOnMap={handleViewOnMap}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        )}
+
+        {/* 6. TRANSPORTATION TAB */}
+        {showTransportTab && (
+          <TabsContent value="transportation">
+            <TransportCalculatorPanel initialTravelers={prefs.travelers} />
+          </TabsContent>
+        )}
+
+        {/* 7. BUDGET TAB */}
+        <TabsContent value="budget">
+          <BudgetSummaryView summary={budgetSummary} />
+        </TabsContent>
+      </Tabs>
+
+      <CrabbyAssistant
+        prefs={prefs}
+        itinerary={itinerary}
+        budget={budgetSummary}
+        selectedDestinationId={mapHighlightId}
+      />
+    </div>
+  );
+}

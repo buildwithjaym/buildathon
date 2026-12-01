@@ -1,26 +1,173 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-heading: var(--font-sans);
+
+  --color-crabby-red: var(--crabby-red);
+  --color-crabby-cream: var(--crabby-cream);
+  --color-crabby-green: var(--crabby-green);
+  --color-crabby-black: var(--crabby-black);
+  --color-crabby-white: var(--crabby-white);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --crabby-red: #E50914;
+  --crabby-cream: #FFF0C2;
+  --crabby-green: #789B54;
+  --crabby-black: #171717;
+  --crabby-white: #FFFFFF;
+
+  --background: #FFFDF7;
+  --foreground: #171717;
+  --card: #FFFFFF;
+  --card-foreground: #171717;
+  --popover: #FFFFFF;
+  --popover-foreground: #171717;
+  --primary: #E50914;
+  --primary-foreground: #FFFFFF;
+  --secondary: #FFF0C2;
+  --secondary-foreground: #171717;
+  --muted: #F7F2E4;
+  --muted-foreground: #525252;
+  --accent: #FFF0C2;
+  --accent-foreground: #171717;
+  --destructive: #B91C1C;
+  --border: #E8DEC2;
+  --input: #E2D6B5;
+  --ring: #E50914;
+  --chart-1: #E50914;
+  --chart-2: #789B54;
+  --chart-3: #F5C451;
+  --chart-4: #171717;
+  --chart-5: #A3B88C;
+  --radius: 0.75rem;
+  --sidebar: #FFFDF7;
+  --sidebar-foreground: #171717;
+  --sidebar-primary: #E50914;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #FFF0C2;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #E8DEC2;
+  --sidebar-ring: #E50914;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans scroll-smooth;
+  }
+  .maplibregl-popup-content {
+    @apply bg-transparent! shadow-none! p-0! rounded-none!;
+  }
+  .maplibregl-popup-tip {
+    @apply hidden!;
+  }
+  .maplibregl-ctrl-attrib {
+    @apply bg-background! text-muted-foreground! border-border! rounded-md! border! shadow-sm!;
+  }
+  .maplibregl-ctrl-attrib a {
+    @apply text-muted-foreground!;
+  }
+  .maplibregl-ctrl-attrib a:hover {
+    @apply text-foreground!;
+  }
+  .maplibregl-ctrl-attrib-button {
+    @apply bg-transparent!;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Subtle Vinta-inspired geometric accent patterns */
+.vinta-stripe {
+  background-image: repeating-linear-gradient(
+    90deg,
+    #E50914 0px,
+    #E50914 28px,
+    #FFF0C2 28px,
+    #FFF0C2 52px,
+    #789B54 52px,
+    #789B54 80px,
+    #171717 80px,
+    #171717 92px
+  );
+}
+
+.vinta-diamonds {
+  background-color: #FFF0C2;
+  background-image: radial-gradient(circle at 25% 25%, rgba(229, 9, 20, 0.08) 2px, transparent 2px),
+    radial-gradient(circle at 75% 75%, rgba(120, 155, 84, 0.12) 2px, transparent 2px);
+  background-size: 28px 28px;
+}
+
+@keyframes crabby-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-crabby-float {
+  animation: crabby-float 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-crabby-float {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
