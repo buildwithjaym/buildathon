@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { CrabbyAssistant } from "@/components/brand/crabby-assistant";
 import { CrabbyMascot } from "@/components/brand/crabby-mascot";
+import { AnimatedCrabbySvg } from "@/components/brand/crabby-preloader";
 import { BudgetSummaryView } from "@/components/budget/budget-summary";
+import { AnimatedStopJourney } from "@/components/itinerary/animated-stop-journey";
 import { ItineraryTimeline } from "@/components/itinerary/itinerary-timeline";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { TransportCalculatorPanel } from "@/components/results/transport-calculator-panel";
@@ -26,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { calculateBudgetSummary } from "@/lib/budget-calculator";
+import type { ChatStopSuggestion } from "@/lib/crabby-chat";
 import {
   createItineraryItemByDestinationId,
   generateItinerary,
@@ -121,6 +124,19 @@ export function ResultsDashboard() {
     updateItineraryAndPersist([...itinerary, created]);
   };
 
+  const handleAddChatStop = (stop: ChatStopSuggestion) => {
+    if (!prefs || !recResult) return;
+    const created = createItineraryItemByDestinationId(
+      stop.destinationId,
+      1,
+      stop.slot,
+      prefs,
+      recResult.recommendations,
+    );
+    if (!created) return;
+    updateItineraryAndPersist([...itinerary, created]);
+  };
+
   const handleRemoveByDestination = (destinationId: string) => {
     updateItineraryAndPersist(
       itinerary.filter((i) => i.destinationId !== destinationId),
@@ -150,8 +166,11 @@ export function ResultsDashboard() {
 
   if (!hydrated) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-12 text-center text-sm text-muted-foreground">
-        Loading your saved Zamboanga trip...
+      <div className="mx-auto flex max-w-md flex-col items-center justify-center px-4 py-16 text-center">
+        <AnimatedCrabbySvg className="h-32 w-40" />
+        <p className="mt-2 text-sm font-semibold text-muted-foreground">
+          Loading your saved Zamboanga trip...
+        </p>
       </div>
     );
   }
@@ -380,6 +399,15 @@ export function ResultsDashboard() {
 
         {/* 1. OVERVIEW TAB */}
         <TabsContent value="overview" className="space-y-8">
+          <AnimatedStopJourney
+            items={itinerary}
+            travelers={prefs.travelers}
+            durationDays={prefs.durationDays}
+            onViewMap={handleViewOnMap}
+            onOpenTimeline={() => setActiveTab("itinerary")}
+            autoPlayOnMount
+          />
+
           <BudgetSummaryView summary={budgetSummary} />
 
           <div className="space-y-4">
@@ -426,7 +454,11 @@ export function ResultsDashboard() {
 
         {/* 3. MAP TAB */}
         <TabsContent value="map">
-          <TourismMap initialHighlightId={mapHighlightId} compactHeight />
+          <TourismMap
+            initialHighlightId={mapHighlightId}
+            itineraryStops={itinerary}
+            compactHeight
+          />
         </TabsContent>
 
         {/* 4. ATTRACTIONS TAB */}
@@ -499,6 +531,8 @@ export function ResultsDashboard() {
         itinerary={itinerary}
         budget={budgetSummary}
         selectedDestinationId={mapHighlightId}
+        onAddStop={handleAddChatStop}
+        onViewOnMap={handleViewOnMap}
       />
     </div>
   );
