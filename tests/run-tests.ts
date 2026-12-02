@@ -1,4 +1,5 @@
 import { calculateBudgetSummary } from "../lib/budget-calculator";
+import { generateCrabbyChatResponse } from "../lib/crabby-chat";
 import { filterDestinationsForExplore } from "../lib/destination-filter";
 import { generateItinerary } from "../lib/itinerary-generator";
 import { generateRecommendations } from "../lib/recommendation-engine";
@@ -129,6 +130,25 @@ function runAllTests() {
   );
   expectEqual(fortMatches.length, 1, "Fort Pilar search returns 1 match");
   expectEqual(fortMatches[0].id, "fort-pilar", "Fort Pilar ID matches");
+
+  // TEST 6: Crabby AI Chatbot Stop 1 -> Stop 2 -> Stop 3 generation & allergy safety
+  const chatRoute = generateCrabbyChatResponse({
+    message: "Plan Stop 1 to Stop 3 beach and food route for 5 pax under ₱4000",
+  });
+  expect(
+    chatRoute.stops.length >= 2,
+    "Crabby AI chat should return >= 2 sequenced stops",
+  );
+  expectEqual(chatRoute.stops[0].stopNumber, 1, "First chat stop is Stop 1");
+  expectEqual(chatRoute.stops[1].stopNumber, 2, "Second chat stop is Stop 2");
+
+  const chatAllergy = generateCrabbyChatResponse({
+    message: "Safe food if I have a shellfish allergy",
+  });
+  expect(
+    !chatAllergy.stops.some((s) => s.destinationId === "alavar-seafood"),
+    "Crabby AI chat must exclude Alavar Seafood when shellfish allergy is mentioned",
+  );
 
   console.log("ALL CRABBY ENGINE TESTS PASSED.");
 }
