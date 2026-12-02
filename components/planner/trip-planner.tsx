@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { CrabbyMascot } from "@/components/brand/crabby-mascot";
+import { AnimatedCrabbySvg } from "@/components/brand/crabby-preloader";
 import { AllergySelector } from "@/components/planner/allergy-selector";
 import { BudgetSlider } from "@/components/planner/budget-slider";
 import { InterestSelector } from "@/components/planner/interest-selector";
@@ -51,6 +52,7 @@ export function TripPlanner() {
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [genStage, setGenStage] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -103,37 +105,75 @@ export function TripPlanner() {
 
     setErrorMsg(null);
     setIsGenerating(true);
+    setGenStage(1);
 
     const recResult = generateRecommendations(prefs);
     const itinerary = generateItinerary(prefs, recResult.recommendations);
     saveTripPreferences(prefs);
     saveItinerary(itinerary, hashPreferences(prefs));
 
+    window.setTimeout(() => setGenStage(2), 380);
+    window.setTimeout(() => setGenStage(3), 780);
     window.setTimeout(() => {
       router.push("/results");
-    }, 650);
+    }, 1250);
   };
 
   if (isGenerating) {
+    const stages = [
+      { id: 1, label: "Checking budget caps & allergy filters" },
+      { id: 2, label: "Sequencing Stop 1 → Stop 2 → Stop 3" },
+      { id: 3, label: "Splitting shared boats & local fares" },
+    ];
+    const progressPct = genStage === 1 ? 38 : genStage === 2 ? 74 : 96;
+
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-center justify-center rounded-3xl border border-border bg-white px-6 py-16 text-center shadow-lg">
-        <CrabbyMascot size="lg" animate />
-        <h2 className="mt-6 text-2xl font-extrabold text-crabby-black">
-          Crabby is planning your Zamboanga adventure...
+      <div className="mx-auto flex max-w-xl flex-col items-center justify-center rounded-3xl border border-crabby-red/20 bg-gradient-to-b from-crabby-cream/55 to-white px-6 py-12 text-center shadow-xl">
+        <AnimatedCrabbySvg className="h-36 w-44" />
+        <h2 className="mt-3 text-2xl font-extrabold text-crabby-black">
+          Crabby is sequencing your Zamboanga stops...
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Matching destinations to your{" "}
+          Tailoring{" "}
           <span className="font-semibold text-crabby-red">
             {formatPHP(totalGroupBudget)}
           </span>{" "}
-          budget, splitting shared transport for{" "}
+          for{" "}
           <span className="font-semibold text-crabby-black">
             {prefs.travelers} traveler{prefs.travelers > 1 ? "s" : ""}
-          </span>
-          , and building your {prefs.durationDays}-day itinerary.
+          </span>{" "}
+          across {prefs.durationDays} day{prefs.durationDays > 1 ? "s" : ""}.
         </p>
-        <div className="mt-6 w-64">
-          <Progress value={82} className="h-2" />
+
+        <div className="mt-6 w-full max-w-sm space-y-2 text-left">
+          {stages.map((s) => {
+            const active = genStage >= s.id;
+            return (
+              <div
+                key={s.id}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all duration-300",
+                  active
+                    ? "border-crabby-green/40 bg-white text-crabby-black shadow-xs"
+                    : "border-border/60 bg-white/50 text-muted-foreground opacity-65",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white",
+                    active ? "bg-crabby-green" : "bg-muted-foreground/40",
+                  )}
+                >
+                  {s.id}
+                </span>
+                <span>{s.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 w-72">
+          <Progress value={progressPct} className="h-2.5" />
         </div>
       </div>
     );
