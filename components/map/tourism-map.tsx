@@ -7,8 +7,11 @@ import {
   Info,
   MapPin,
   Maximize2,
+  Play,
+  Route,
   Search,
   Sparkles,
+  Square,
 } from "lucide-react";
 import { DestinationMarkerPin } from "@/components/map/destination-marker";
 import { MAP_CATEGORIES, MapSidebar } from "@/components/map/map-sidebar";
@@ -27,8 +30,10 @@ import {
   MapControls,
   MapMarker,
   MapPopup,
+  MapRoute,
   MarkerContent,
   MarkerLabel,
+  RouteProgress,
   type MapRef,
 } from "@/components/ui/map";
 import { ZAMBOANGA_DESTINATIONS } from "@/data/destinations";
@@ -36,6 +41,7 @@ import { ZAMBOANGA_RESTAURANTS } from "@/data/restaurants";
 import { filterDestinationsForExplore } from "@/lib/destination-filter";
 import { cn, formatPHP } from "@/lib/utils";
 import type { TourismEntry } from "@/types/destination";
+import type { ItineraryItem } from "@/types/recommendation";
 
 // Approximate center of Zamboanga City: Lat 6.9214, Lng 122.0790
 const ZAMBOANGA_CENTER: [number, number] = [122.079, 6.9214];
@@ -43,11 +49,13 @@ const ZAMBOANGA_CENTER: [number, number] = [122.079, 6.9214];
 interface TourismMapProps {
   initialHighlightId?: string | null;
   compactHeight?: boolean;
+  itineraryStops?: ItineraryItem[];
 }
 
 export function TourismMap({
   initialHighlightId = null,
   compactHeight = false,
+  itineraryStops = [],
 }: TourismMapProps) {
   const allMapEntries = useMemo(
     () => [...ZAMBOANGA_DESTINATIONS, ...ZAMBOANGA_RESTAURANTS],
@@ -61,8 +69,63 @@ export function TourismMap({
   );
   const [detailEntry, setDetailEntry] = useState<TourismEntry | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [routeProgress, setRouteProgress] = useState(1);
+  const [isPlayingRoute, setIsPlayingRoute] = useState(false);
 
   const mapRef = useRef<MapRef | null>(null);
+
+  const stopLookup = useMemo(() => {
+    const map = new globalThis.Map<string, number>();
+    itineraryStops.forEach((stop, idx) => {
+      if (!map.has(stop.destinationId)) {
+        map.set(stop.destinationId, idx + 1);
+      }
+    });
+    return map;
+  }, [itineraryStops]);
+
+  const validRouteStops = useMemo(() => {
+    return itineraryStops.filter(
+      (s): s is ItineraryItem & { latitude: number; longitude: number } =>
+        typeof s.latitude === "number" && typeof s.longitude === "number",
+    );
+  }, [itineraryStops]);
+
+  const routeCoordinates = useMemo<[number, number][]>(
+    () => validRouteStops.map((s) => [s.longitude, s.latitude]),
+    [validRouteStops],
+  );
+
+  useEffect(() => {
+    if (!isPlayingRoute || validRouteStops.length < 2) return;
+
+    let step = 0;
+    const flyToStop = (idx: number) => {
+      const stop = validRouteStops[idx];
+      if (!stop) return;
+      setSelectedId(stop.destinationId);
+      setRouteProgress((idx + 1) / validRouteStops.length);
+      mapRef.current?.flyTo({
+        center: [stop.longitude, stop.latitude],
+        zoom: 13.2,
+        duration: 950,
+      });
+    };
+
+    flyToStop(0);
+    const interval = window.setInterval(() => {
+      step += 1;
+      if (step >= validRouteStops.length) {
+        setIsPlayingRoute(false);
+        setRouteProgress(1);
+        window.clearInterval(interval);
+        return;
+      }
+      flyToStop(step);
+    }, 1800);
+
+    return () => window.clearInterval(interval);
+  }, [isPlayingRoute, validRouteStops]);
 
   const filteredEntries = useMemo(
     () => filterDestinationsForExplore(allMapEntries, search, category),
@@ -222,8 +285,23 @@ export function TourismMap({
               showFullscreen
             />
 
+            {routeCoordinates.length >= 2 && (
+              <MapRoute
+                id="itinerary-stop-route"
+                coordinates={routeCoordinates}
+                color="#E50914"
+                width={3.5}
+                opacity={0.3}
+                dashArray={[2, 2]}
+                progress={routeProgress}
+              >
+                <RouteProgress color="#E50914" width={4.5} opacity={0.95} />
+              </MapRoute>
+            )}
+
             {filteredEntries.map((entry) => {
               const isSelected = entry.id === selectedId;
+              const stopNumber = stopLookup.get(entry.id);
               return (
                 <MapMarker
                   key={entry.id}
@@ -239,6 +317,7 @@ export function TourismMap({
                       name={entry.name}
                       category={entry.category}
                       selected={isSelected}
+                      stopNumber={stopNumber}
                     />
                     <MarkerLabel
                       position="bottom"
@@ -247,6 +326,7 @@ export function TourismMap({
                         isSelected && "bg-crabby-red text-white font-bold",
                       )}
                     >
+                      {stopNumber ? `Stop ${stopNumber}: ` : ""}
                       {entry.name.split(" (")[0]}
                     </MarkerLabel>
                   </MarkerContent>
@@ -297,18 +377,43 @@ export function TourismMap({
           <div className="pointer-events-none absolute top-3 left-3 right-3 z-10 flex items-start justify-between gap-2">
             <div className="pointer-events-auto hidden rounded-xl border border-border bg-white/95 px-3 py-1.5 text-[11px] font-medium text-crabby-black shadow-sm backdrop-blur-xs sm:inline-flex sm:items-center sm:gap-1.5">
               <Info className="h-3.5 w-3.5 text-crabby-red" />
-              Markers use approximate OpenStreetMap-referenced Zamboanga coordinates.
+              {routeCoordinates.length >= 2
+                ? `Showing Stop 1 → Stop ${routeCoordinates.length} route on approximate OSM coordinates.`
+                : "Markers use approximate OpenStreetMap-referenced Zamboanga coordinates."}
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={fitAllFiltered}
-              className="pointer-events-auto hidden bg-white/95 text-xs font-semibold shadow-sm lg:inline-flex"
-            >
-              <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
-              Fit All ({filteredEntries.length})
-            </Button>
+            <div className="flex items-center gap-2">
+              {routeCoordinates.length >= 2 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setIsPlayingRoute((prev) => !prev)}
+                  className="pointer-events-auto bg-crabby-red text-xs font-bold text-white shadow-sm hover:bg-crabby-red/90"
+                >
+                  {isPlayingRoute ? (
+                    <>
+                      <Square className="mr-1.5 h-3 w-3 fill-current" />
+                      Stop Tour
+                    </>
+                  ) : (
+                    <>
+                      <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
+                      <Route className="mr-1 h-3.5 w-3.5" />
+                      Animate Route
+                    </>
+                  )}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={fitAllFiltered}
+                className="pointer-events-auto hidden bg-white/95 text-xs font-semibold shadow-sm lg:inline-flex"
+              >
+                <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
+                Fit All ({filteredEntries.length})
+              </Button>
+            </div>
           </div>
         </div>
       </div>
