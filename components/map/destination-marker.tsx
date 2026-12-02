@@ -8,6 +8,7 @@ interface DestinationMarkerProps {
   name: string;
   category: DestinationCategory;
   selected: boolean;
+  stopNumber?: number;
 }
 
 function CategoryPinIcon({ category }: { category: DestinationCategory }) {
@@ -31,6 +32,7 @@ export function DestinationMarkerPin({
   name,
   category,
   selected,
+  stopNumber,
 }: DestinationMarkerProps) {
   return (
     <div
@@ -40,6 +42,11 @@ export function DestinationMarkerPin({
       )}
       aria-label={name}
     >
+      {typeof stopNumber === "number" && (
+        <span className="absolute -top-2 -right-2 z-30 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-crabby-red px-1 text-[10px] font-extrabold text-white shadow-sm">
+          {stopNumber}
+        </span>
+      )}
       <div
         className={cn(
           "flex h-9 w-9 items-center justify-center rounded-full border-2 border-white shadow-md transition-colors",
