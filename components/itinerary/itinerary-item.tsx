@@ -17,6 +17,8 @@ import type { ItineraryItem } from "@/types/recommendation";
 interface ItineraryItemCardProps {
   item: ItineraryItem;
   travelers: number;
+  stopNumber?: number;
+  animationIndex?: number;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMoveUp: () => void;
@@ -35,6 +37,8 @@ const SLOT_COLORS: Record<ItineraryItem["slot"], string> = {
 export function ItineraryItemCard({
   item,
   travelers,
+  stopNumber,
+  animationIndex = 0,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -43,10 +47,18 @@ export function ItineraryItemCard({
   onViewMap,
 }: ItineraryItemCardProps) {
   return (
-    <div className="relative rounded-2xl border border-border bg-white p-4 shadow-2xs transition-all hover:shadow-sm">
+    <div
+      style={{ animationDelay: `${animationIndex * 110}ms` }}
+      className="animate-stop-reveal relative rounded-2xl border border-border bg-white p-4 shadow-2xs transition-all hover:border-crabby-red/35 hover:shadow-sm"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
+            {typeof stopNumber === "number" && (
+              <Badge className="bg-crabby-red text-[11px] font-extrabold tracking-wide text-white uppercase">
+                Stop {stopNumber}
+              </Badge>
+            )}
             <Badge
               variant="outline"
               className={cn("text-[11px] font-bold", SLOT_COLORS[item.slot])}
