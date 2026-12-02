@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calendar, Plus, RotateCcw } from "lucide-react";
+import { ArrowDown, Calendar, Plus, RotateCcw, Sparkles } from "lucide-react";
 import { ItineraryItemCard } from "@/components/itinerary/itinerary-item";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ export function ItineraryTimeline({
   );
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedSlot, setSelectedSlot] = useState<ItinerarySlot>("Afternoon");
+  const [animCycle, setAnimCycle] = useState(0);
 
   const days = Array.from(
     { length: Math.max(1, prefs.durationDays) },
@@ -178,6 +179,15 @@ export function ItineraryTimeline({
             <Button
               type="button"
               variant="outline"
+              onClick={() => setAnimCycle((c) => c + 1)}
+              className="h-9 text-xs font-semibold"
+            >
+              <Sparkles className="mr-1.5 h-3.5 w-3.5 text-crabby-red" />
+              Replay Animation
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
               onClick={onReset}
               className="h-9 text-xs font-semibold"
             >
@@ -189,7 +199,7 @@ export function ItineraryTimeline({
       </div>
 
       {/* Day-by-Day Timeline */}
-      <div className="space-y-8">
+      <div key={animCycle} className="space-y-8">
         {days.map((day) => {
           const dayItems = items.filter((item) => item.day === day);
           const daySubtotal = dayItems.reduce(
@@ -203,7 +213,7 @@ export function ItineraryTimeline({
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-crabby-red" />
                   <h3 className="text-base font-extrabold text-crabby-black">
-                    Day {day} Suggested Sequence
+                    Day {day}: Stop 1 → Stop {Math.max(1, dayItems.length)}
                   </h3>
                   <Badge className="bg-white text-crabby-black">
                     {dayItems.length} stop{dayItems.length === 1 ? "" : "s"}
@@ -220,19 +230,37 @@ export function ItineraryTimeline({
                   or Recommendation cards to add stops.
                 </div>
               ) : (
-                <div className="space-y-3 pl-2 sm:border-l-2 sm:border-crabby-red/25 sm:pl-5">
+                <div className="space-y-2 pl-1 sm:pl-3">
                   {dayItems.map((item, idx) => (
-                    <ItineraryItemCard
-                      key={item.id}
-                      item={item}
-                      travelers={prefs.travelers}
-                      canMoveUp={idx > 0}
-                      canMoveDown={idx < dayItems.length - 1}
-                      onMoveUp={() => handleMove(day, idx, -1)}
-                      onMoveDown={() => handleMove(day, idx, 1)}
-                      onRemove={() => handleRemove(item.id)}
-                      onViewMap={onViewMap}
-                    />
+                    <div key={`${item.id}-${animCycle}`} className="relative flex gap-3 sm:gap-4">
+                      {/* Numbered Stop Node + Animated Connector Rail */}
+                      <div className="flex flex-col items-center pt-4">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-crabby-red text-xs font-extrabold text-white shadow-sm ring-4 ring-crabby-cream">
+                          {idx + 1}
+                        </span>
+                        {idx < dayItems.length - 1 && (
+                          <div className="my-1.5 flex flex-1 flex-col items-center">
+                            <div className="animate-route-flow-y min-h-[28px] w-[3px] flex-1 rounded-full" />
+                            <ArrowDown className="mt-0.5 h-3.5 w-3.5 text-crabby-red" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1 pb-2">
+                        <ItineraryItemCard
+                          item={item}
+                          travelers={prefs.travelers}
+                          stopNumber={idx + 1}
+                          animationIndex={idx}
+                          canMoveUp={idx > 0}
+                          canMoveDown={idx < dayItems.length - 1}
+                          onMoveUp={() => handleMove(day, idx, -1)}
+                          onMoveDown={() => handleMove(day, idx, 1)}
+                          onRemove={() => handleRemove(item.id)}
+                          onViewMap={onViewMap}
+                        />
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
