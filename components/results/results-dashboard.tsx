@@ -10,6 +10,7 @@ import {
   MapPin,
   PiggyBank,
   Route,
+  Share2,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -24,6 +25,8 @@ import { AnimatedStopJourney } from "@/components/itinerary/animated-stop-journe
 import { ItineraryTimeline } from "@/components/itinerary/itinerary-timeline";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { TransportCalculatorPanel } from "@/components/results/transport-calculator-panel";
+import { PrintableItinerary } from "@/components/share/printable-itinerary";
+import { ShareTripDialog } from "@/components/share/share-trip-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -34,6 +37,11 @@ import {
   generateItinerary,
 } from "@/lib/itinerary-generator";
 import { generateRecommendations } from "@/lib/recommendation-engine";
+import {
+  buildShareUrl,
+  decodeSharedTrip,
+  encodeTripForShare,
+} from "@/lib/share-trip";
 import {
   hashPreferences,
   loadItinerary,
@@ -57,15 +65,38 @@ const TourismMap = dynamic(
   },
 );
 
-export function ResultsDashboard() {
+interface ResultsDashboardProps {
+  sharedPayload?: string;
+}
+
+export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
   const [hydrated, setHydrated] = useState(false);
   const [prefs, setPrefs] = useState<TripPreferences | null>(null);
   const [itinerary, setItinerary] = useState<ItineraryItem[]>([]);
   const [activeTab, setActiveTab] = useState("overview");
   const [mapHighlightId, setMapHighlightId] = useState<string | null>(null);
+  const [sharedTripLoaded, setSharedTripLoaded] = useState(false);
+  const [shareLinkInvalid, setShareLinkInvalid] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (sharedPayload) {
+        const shared = decodeSharedTrip(sharedPayload);
+        if (shared) {
+          setPrefs(shared.prefs);
+          setItinerary(shared.itinerary);
+          saveTripPreferences(shared.prefs);
+          saveItinerary(shared.itinerary, hashPreferences(shared.prefs));
+          setSharedTripLoaded(true);
+          // Consume the link so later edits are not overwritten on refresh.
+          window.history.replaceState(null, "", "/results");
+          setHydrated(true);
+          return;
+        }
+        setShareLinkInvalid(true);
+        window.history.replaceState(null, "", "/results");
+      }
+
       const savedPrefs = loadTripPreferences();
       if (!savedPrefs) {
         setHydrated(true);
@@ -90,7 +121,7 @@ export function ResultsDashboard() {
       setHydrated(true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [sharedPayload]);
 
   const recResult = useMemo(() => {
     if (!prefs) return null;
@@ -101,6 +132,16 @@ export function ResultsDashboard() {
     if (!prefs) return null;
     return calculateBudgetSummary(prefs, itinerary);
   }, [prefs, itinerary]);
+
+  const sharePayload = useMemo(() => {
+    if (!prefs) return "";
+    return encodeTripForShare(prefs, itinerary);
+  }, [prefs, itinerary]);
+
+  const printShareUrl =
+    sharePayload && typeof window !== "undefined"
+      ? buildShareUrl(sharePayload)
+      : "";
 
   const updateItineraryAndPersist = (nextItems: ItineraryItem[]) => {
     setItinerary(nextItems);
@@ -235,7 +276,8 @@ export function ResultsDashboard() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <>
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8 print:hidden">
       {/* Summary Header */}
       <section className="rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
@@ -257,6 +299,11 @@ export function ResultsDashboard() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <ShareTripDialog
+              prefs={prefs}
+              itinerary={itinerary}
+              sharePayload={sharePayload}
+            />
             <Link
               href="/plan"
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-white px-4 text-sm font-semibold text-crabby-black hover:bg-muted"
@@ -318,6 +365,42 @@ export function ResultsDashboard() {
           </div>
         </div>
       </section>
+
+      {sharedTripLoaded && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-crabby-green/40 bg-crabby-green/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Share2 className="mt-0.5 h-5 w-5 shrink-0 text-crabby-green" />
+            <div>
+              <p className="text-sm font-bold text-crabby-black">
+                Shared trip loaded!
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                This plan came from a CRABBY share link and is now your active
+                trip. You can customize it or start fresh.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/plan"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-crabby-green/40 bg-white px-3 text-xs font-bold text-crabby-black hover:bg-muted"
+          >
+            Plan my own trip
+          </Link>
+        </div>
+      )}
+
+      {shareLinkInvalid && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+          <div>
+            <p className="font-bold">This share link could not be read</p>
+            <p className="mt-0.5">
+              It may be incomplete or from an older CRABBY version. Showing your
+              saved trip instead.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Low match or Exclusion Alert */}
       {(!recResult.hasSufficientMatches || recResult.excludedItems.length > 0) && (
@@ -534,6 +617,14 @@ export function ResultsDashboard() {
         onAddStop={handleAddChatStop}
         onViewOnMap={handleViewOnMap}
       />
-    </div>
+      </div>
+
+      <PrintableItinerary
+        prefs={prefs}
+        itinerary={itinerary}
+        budget={budgetSummary}
+        shareUrl={printShareUrl}
+      />
+    </>
   );
 }
