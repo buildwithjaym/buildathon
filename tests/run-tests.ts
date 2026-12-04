@@ -3,6 +3,7 @@ import { generateCrabbyChatResponse } from "../lib/crabby-chat";
 import { filterDestinationsForExplore } from "../lib/destination-filter";
 import { generateItinerary } from "../lib/itinerary-generator";
 import { generateRecommendations } from "../lib/recommendation-engine";
+import { decodeSharedTrip, encodeTripForShare } from "../lib/share-trip";
 import { calculateTransportCost } from "../lib/transportation-calculator";
 import { getDefaultPresetPreferences } from "../lib/utils";
 import { ZAMBOANGA_DESTINATIONS } from "../data/destinations";
@@ -148,6 +149,37 @@ function runAllTests() {
   expect(
     !chatAllergy.stops.some((s) => s.destinationId === "alavar-seafood"),
     "Crabby AI chat must exclude Alavar Seafood when shellfish allergy is mentioned",
+  );
+
+  // TEST 8: Share link round-trip keeps preferences, stops, and order
+  const sharePayload = encodeTripForShare(barkadaPrefs, barkadaItinerary);
+  expect(sharePayload.length > 0, "Share payload must not be empty");
+  expect(
+    /^[A-Za-z0-9_-]+$/.test(sharePayload),
+    "Share payload must be URL-safe",
+  );
+
+  const sharedTrip = decodeSharedTrip(sharePayload);
+  expect(sharedTrip, "Shared payload must decode into a trip");
+  expectEqual(sharedTrip.prefs.travelers, 5, "Shared trip keeps traveler count");
+  expectEqual(
+    sharedTrip.prefs.budgetAmount,
+    barkadaPrefs.budgetAmount,
+    "Shared trip keeps budget amount",
+  );
+  expectEqual(
+    sharedTrip.itinerary.length,
+    barkadaItinerary.length,
+    "Shared trip keeps every stop",
+  );
+  expectEqual(
+    sharedTrip.itinerary.map((item) => item.destinationId).join(","),
+    barkadaItinerary.map((item) => item.destinationId).join(","),
+    "Shared trip keeps the stop order",
+  );
+  expect(
+    decodeSharedTrip("definitely-not-a-crabby-trip") === null,
+    "Malformed share payloads must be rejected",
   );
 
   console.log("ALL CRABBY ENGINE TESTS PASSED.");
