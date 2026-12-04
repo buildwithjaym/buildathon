@@ -4,7 +4,7 @@ import { CrabbyMascot } from "@/components/brand/crabby-mascot";
 
 export function Footer() {
   return (
-    <footer className="mt-auto border-t border-border bg-white">
+    <footer className="mt-auto border-t border-border bg-white print:hidden">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         {/* Indicative rates notice */}
         <div className="mb-8 flex items-start gap-3 rounded-xl border border-amber-200 bg-crabby-cream/55 px-4 py-3 text-xs text-crabby-black">
