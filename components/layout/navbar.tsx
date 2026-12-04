@@ -41,7 +41,7 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md print:hidden">
         {/* Subtle Vinta-inspired brand stripe */}
         <div className="vinta-stripe h-1 w-full" aria-hidden="true" />
 
@@ -100,7 +100,7 @@ export function Navbar() {
       {/* Floating glass pill mobile bottom navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pt-2 md:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pt-2 md:hidden print:hidden"
         style={{ paddingBottom: "max(0.6rem, env(safe-area-inset-bottom))" }}
       >
         <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 rounded-[28px] border border-white/70 bg-white/75 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150">
