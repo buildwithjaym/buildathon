@@ -20,6 +20,7 @@ CRABBY is a public, zero-login tourism recommendation, itinerary sequencing, and
 | **Shared Transportation Calculator** | `lib/transportation-calculator.ts` | Calculates per-person, per-vehicle, per-boat, and *pakyaw* shared fares using `Ceiling(travelers / capacity)` across jeepneys, tricycles, rural buses, habal-habal, ride-hailing, and island boats. |
 | **Interactive Route Map** | `/map` & `/results` (`components/map/tourism-map.tsx`) | Powered by MapLibre GL + CARTO basemap with category filters, numbered Stop pins, animated Stop 1 → Stop N `<MapRoute>` playback, and camera fly-to transitions. |
 | **Destinations & Eats Directory** | `/destinations` (`components/destinations/destination-grid.tsx`) | Searchable catalog of Zamboanga islands, waterfalls, heritage landmarks, local dining spots, activities, and stays. |
+| **Share & Export My Trip** | `/results` (`components/share/`), `lib/share-trip.ts` | Zero-login share links that rebuild the exact stop sequence, QR code scanning, native device sharing, copy link, and a printable/PDF pocket itinerary with transit notes, budget lines, and allergy guardrails. |
 
 ---
 
@@ -85,6 +86,7 @@ components/
     tourism-map.tsx               # Interactive MapLibre GL map with animated route playback
   planner/                        # Wizard steps, budget slider, allergy/interest selectors
   results/                        # Results dashboard, recommendation cards, transport panel
+  share/                          # Share dialog (link + QR) and printable/PDF itinerary
 data/
   activities.ts                   # Cultural activities & accommodation tiers
   destinations.ts                 # Zamboanga attractions & natural spots
@@ -96,6 +98,7 @@ lib/
   destination-filter.ts           # Search, category & allergen/dietary safety checks
   itinerary-generator.ts          # Budget-strict sequential itinerary builder
   recommendation-engine.ts        # Weighted scoring & constraint filtering
+  share-trip.ts                   # Compact URL encode/decode for zero-login trip sharing
   storage.ts                      # Browser localStorage persistence
   transportation-calculator.ts    # Shared vehicle & boat splitting calculator
   travel-tips.ts                  # Contextual rule-based travel tips
