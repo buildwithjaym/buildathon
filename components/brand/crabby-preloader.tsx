@@ -353,7 +353,7 @@ export function CrabbyPreloader() {
       aria-live="polite"
       aria-label="Loading CRABBY Zamboanga Budget Buddy"
       className={cn(
-        "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-gradient-to-b from-crabby-cream via-[#FFFDF7] to-crabby-cream/65 px-6 transition-all duration-400 ease-out",
+        "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-gradient-to-b from-crabby-cream via-[#FFFDF7] to-crabby-cream/65 px-6 transition-all duration-400 ease-out print:hidden",
         exiting ? "pointer-events-none scale-[1.03] opacity-0" : "opacity-100",
       )}
     >
