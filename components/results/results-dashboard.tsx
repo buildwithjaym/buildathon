@@ -1,11 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   Calendar,
+  CalendarDays,
   Compass,
   MapPin,
   PiggyBank,
@@ -27,6 +28,7 @@ import { RecommendationCard } from "@/components/results/recommendation-card";
 import { TransportCalculatorPanel } from "@/components/results/transport-calculator-panel";
 import { PrintableItinerary } from "@/components/share/printable-itinerary";
 import { ShareTripDialog } from "@/components/share/share-trip-dialog";
+import { WeatherOutlook } from "@/components/weather/weather-outlook";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -43,12 +45,28 @@ import {
   encodeTripForShare,
 } from "@/lib/share-trip";
 import {
+  hasWeatherOptimized,
   hashPreferences,
   loadItinerary,
   loadTripPreferences,
+  markWeatherOptimized,
   saveItinerary,
   saveTripPreferences,
 } from "@/lib/storage";
+import {
+  formatTripDateRange,
+  getSuggestedStartDate,
+  getTripDayDates,
+} from "@/lib/trip-dates";
+import {
+  fetchTripWeather,
+  getSeasonalForecast,
+  type DayWeather,
+} from "@/lib/weather";
+import {
+  optimizeItineraryForWeather,
+  type WeatherMove,
+} from "@/lib/weather-planner";
 import { formatPHP, getBudgetTotals, getDefaultPresetPreferences } from "@/lib/utils";
 import type { ItineraryItem, RecommendationItem } from "@/types/recommendation";
 import type { TripPreferences } from "@/types/trip";
@@ -77,6 +95,16 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
   const [mapHighlightId, setMapHighlightId] = useState<string | null>(null);
   const [sharedTripLoaded, setSharedTripLoaded] = useState(false);
   const [shareLinkInvalid, setShareLinkInvalid] = useState(false);
+  const [weatherDays, setWeatherDays] = useState<DayWeather[]>([]);
+  const [weatherStatus, setWeatherStatus] = useState<
+    "idle" | "loading" | "ready"
+  >("idle");
+  const [weatherMoves, setWeatherMoves] = useState<WeatherMove[]>([]);
+  const [weatherUndo, setWeatherUndo] = useState<ItineraryItem[] | null>(null);
+  const [weatherNotice, setWeatherNotice] = useState<string | null>(null);
+  const [weatherRevision, setWeatherRevision] = useState(0);
+  const [weatherRefreshToken, setWeatherRefreshToken] = useState(0);
+  const weatherAutoAppliedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -143,12 +171,122 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
       ? buildShareUrl(sharePayload)
       : "";
 
-  const updateItineraryAndPersist = (nextItems: ItineraryItem[]) => {
-    setItinerary(nextItems);
-    if (prefs) {
-      saveItinerary(nextItems, hashPreferences(prefs));
-    }
-  };
+  const tripDayDates = useMemo(
+    () => getTripDayDates(prefs?.startDate, prefs?.durationDays ?? 1),
+    [prefs?.startDate, prefs?.durationDays],
+  );
+
+  const updateItineraryAndPersist = useCallback(
+    (nextItems: ItineraryItem[]) => {
+      setItinerary(nextItems);
+      if (prefs) {
+        saveItinerary(nextItems, hashPreferences(prefs));
+      }
+    },
+    [prefs],
+  );
+
+  useEffect(() => {
+    const startDate = prefs?.startDate;
+    const durationDays = prefs?.durationDays ?? 1;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+
+      if (!startDate) {
+        setWeatherDays([]);
+        setWeatherStatus("idle");
+        setWeatherMoves([]);
+        setWeatherUndo(null);
+        setWeatherNotice(null);
+        return;
+      }
+
+      const dates = getTripDayDates(startDate, durationDays).map(
+        (date) => date.dateISO,
+      );
+      if (dates.length === 0) {
+        setWeatherDays([]);
+        setWeatherStatus("idle");
+        return;
+      }
+
+      setWeatherStatus("loading");
+      setWeatherNotice(null);
+
+      fetchTripWeather(dates, {
+        signal: controller.signal,
+        forceRefresh: weatherRefreshToken > 0,
+      })
+        .then((days) => {
+          if (cancelled) return;
+          setWeatherDays(days);
+          setWeatherStatus("ready");
+        })
+        .catch((error: unknown) => {
+          if (
+            cancelled ||
+            (error instanceof Error && error.name === "AbortError")
+          ) {
+            return;
+          }
+          setWeatherDays(dates.map((date) => getSeasonalForecast(date)));
+          setWeatherStatus("ready");
+        });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    prefs?.startDate,
+    prefs?.durationDays,
+    weatherRefreshToken,
+  ]);
+
+  useEffect(() => {
+    if (!prefs?.startDate || sharedTripLoaded) return;
+    if (weatherStatus !== "ready" || weatherDays.length === 0) return;
+    if (!weatherDays.every((day) => day.source === "forecast")) return;
+    if (itinerary.length === 0) return;
+    if (hasWeatherOptimized(prefs.startDate)) return;
+
+    if (weatherAutoAppliedRef.current === prefs.startDate) return;
+    weatherAutoAppliedRef.current = prefs.startDate;
+    markWeatherOptimized(prefs.startDate);
+
+    const result = optimizeItineraryForWeather(
+      itinerary,
+      weatherDays,
+      prefs.durationDays,
+    );
+    if (result.moves.length === 0) return;
+
+    const applyTimer = window.setTimeout(() => {
+      setWeatherUndo(itinerary);
+      setWeatherMoves(result.moves);
+      setWeatherNotice(
+        `Crabby moved ${result.moves.length} outdoor stop${
+          result.moves.length === 1 ? "" : "s"
+        } to better-weather days.`,
+      );
+      setWeatherRevision((value) => value + 1);
+      updateItineraryAndPersist(result.items);
+    }, 0);
+
+    return () => window.clearTimeout(applyTimer);
+  }, [
+    prefs,
+    sharedTripLoaded,
+    weatherStatus,
+    weatherDays,
+    itinerary,
+    updateItineraryAndPersist,
+  ]);
 
   const handleAddRecommendation = (item: RecommendationItem) => {
     if (!prefs || !recResult) return;
@@ -187,7 +325,53 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
   const handleResetItinerary = () => {
     if (!prefs || !recResult) return;
     const generated = generateItinerary(prefs, recResult.recommendations);
+    setWeatherMoves([]);
+    setWeatherUndo(null);
+    setWeatherNotice(null);
+    setWeatherRevision((value) => value + 1);
     updateItineraryAndPersist(generated);
+  };
+
+  const handleRefreshWeather = () => {
+    setWeatherRefreshToken((value) => value + 1);
+  };
+
+  const handleOptimizeWeather = () => {
+    if (!prefs || weatherDays.length === 0 || itinerary.length === 0) return;
+
+    const result = optimizeItineraryForWeather(
+      itinerary,
+      weatherDays,
+      prefs.durationDays,
+    );
+    markWeatherOptimized(prefs.startDate);
+
+    if (result.moves.length === 0) {
+      setWeatherMoves([]);
+      setWeatherNotice(
+        "Your island and waterfall stops are already on the best-weather days.",
+      );
+      return;
+    }
+
+    setWeatherUndo(itinerary);
+    setWeatherMoves(result.moves);
+    setWeatherNotice(
+      `Crabby moved ${result.moves.length} outdoor stop${
+        result.moves.length === 1 ? "" : "s"
+      } to better-weather days.`,
+    );
+    setWeatherRevision((value) => value + 1);
+    updateItineraryAndPersist(result.items);
+  };
+
+  const handleUndoWeather = () => {
+    if (!weatherUndo) return;
+    updateItineraryAndPersist(weatherUndo);
+    setWeatherUndo(null);
+    setWeatherMoves([]);
+    setWeatherNotice("Weather-smart changes undone.");
+    setWeatherRevision((value) => value + 1);
   };
 
   const handleViewOnMap = (destinationId: string) => {
@@ -196,11 +380,19 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
   };
 
   const handleQuickDemoLoad = (preset: "solo" | "barkada") => {
-    const demoPrefs = getDefaultPresetPreferences(preset);
+    const demoPrefs = {
+      ...getDefaultPresetPreferences(preset),
+      startDate: getSuggestedStartDate(),
+    };
     const recs = generateRecommendations(demoPrefs);
     const generated = generateItinerary(demoPrefs, recs.recommendations);
     saveTripPreferences(demoPrefs);
     saveItinerary(generated, hashPreferences(demoPrefs));
+    weatherAutoAppliedRef.current = null;
+    setWeatherMoves([]);
+    setWeatherUndo(null);
+    setWeatherNotice(null);
+    setWeatherRevision((value) => value + 1);
     setPrefs(demoPrefs);
     setItinerary(generated);
   };
@@ -314,7 +506,7 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-5 sm:grid-cols-5">
+        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-5 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl bg-muted/35 p-3">
             <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
               <MapPin className="h-3.5 w-3.5 text-crabby-red" />
@@ -340,6 +532,17 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
             </p>
             <p className="mt-1 text-sm font-extrabold text-crabby-black">
               {prefs.durationDays} Day{prefs.durationDays > 1 ? "s" : ""}
+            </p>
+          </div>
+          <div className="rounded-xl bg-sky-50/70 p-3 ring-1 ring-sky-100">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+              <CalendarDays className="h-3.5 w-3.5 text-sky-700" />
+              Trip Dates
+            </p>
+            <p className="mt-1 text-xs font-extrabold text-crabby-black">
+              {tripDayDates.length > 0
+                ? formatTripDateRange(prefs.startDate, prefs.durationDays)
+                : "Not set"}
             </p>
           </div>
           <div className="rounded-xl bg-muted/35 p-3">
@@ -486,9 +689,28 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
             items={itinerary}
             travelers={prefs.travelers}
             durationDays={prefs.durationDays}
+            startDate={prefs.startDate}
+            weatherDays={weatherDays}
+            weatherRevision={weatherRevision}
             onViewMap={handleViewOnMap}
             onOpenTimeline={() => setActiveTab("itinerary")}
             autoPlayOnMount
+          />
+
+          <WeatherOutlook
+            variant="strip"
+            startDate={prefs.startDate}
+            durationDays={prefs.durationDays}
+            itinerary={itinerary}
+            weatherDays={weatherDays}
+            status={weatherStatus}
+            moves={weatherMoves}
+            notice={weatherNotice}
+            canUndo={Boolean(weatherUndo)}
+            onOptimize={handleOptimizeWeather}
+            onUndo={handleUndoWeather}
+            onRefresh={handleRefreshWeather}
+            onOpenItinerary={() => setActiveTab("itinerary")}
           />
 
           <BudgetSummaryView summary={budgetSummary} />
@@ -524,11 +746,26 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
         </TabsContent>
 
         {/* 2. ITINERARY TAB */}
-        <TabsContent value="itinerary">
+        <TabsContent value="itinerary" className="space-y-5">
+          <WeatherOutlook
+            startDate={prefs.startDate}
+            durationDays={prefs.durationDays}
+            itinerary={itinerary}
+            weatherDays={weatherDays}
+            status={weatherStatus}
+            moves={weatherMoves}
+            notice={weatherNotice}
+            canUndo={Boolean(weatherUndo)}
+            onOptimize={handleOptimizeWeather}
+            onUndo={handleUndoWeather}
+            onRefresh={handleRefreshWeather}
+          />
           <ItineraryTimeline
             prefs={prefs}
             items={itinerary}
             recommendations={recResult.recommendations}
+            startDate={prefs.startDate}
+            weatherDays={weatherDays}
             onUpdateItems={updateItineraryAndPersist}
             onReset={handleResetItinerary}
             onViewMap={handleViewOnMap}
@@ -624,6 +861,7 @@ export function ResultsDashboard({ sharedPayload }: ResultsDashboardProps) {
         itinerary={itinerary}
         budget={budgetSummary}
         shareUrl={printShareUrl}
+        weatherDays={weatherDays}
       />
     </>
   );
