@@ -13,8 +13,9 @@ CRABBY is a public, zero-login tourism recommendation, itinerary sequencing, and
 | Capability | Route / Module | Highlights |
 | :--- | :--- | :--- |
 | **Animated Crabby Preloader** | `components/brand/crabby-preloader.tsx`, `app/layout.tsx` | Articulated SVG crab mascot with waving pincer, scuttling legs, blinking eyes, explorer pith helmet, Yakan bandana, progress bar, and instant skip control on initial page load. |
-| **Smart Trip Planner** | `/plan` (`components/planner/trip-planner.tsx`) | 3-step wizard with one-click presets (*Solo Explorer* and *Barkada Adventure*), duration slider (1–4 days), traveler stepper, PHP budget slider (`₱500–₱100,000`), interest chips, service filters, food allergy/dietary exclusions, and a 3-stage animated generation sequence. |
-| **Animated Stop-by-Stop Journey** | `/results` (`components/itinerary/animated-stop-journey.tsx`) | Celebratory output reveal presenting trips sequentially as **Stop 1 → Stop 2 → Stop N** with animated route connectors, Play/Pause tour playback, Replay Reveal, day filtering, and live stop spotlights. |
+| **Smart Trip Planner** | `/plan` (`components/planner/trip-planner.tsx`) | 3-step wizard with one-click presets (*Solo Explorer* and *Barkada Adventure*), trip start date with weekday labels, duration slider (1–4 days), traveler stepper, PHP budget slider (`₱500–₱100,000`), interest chips, service filters, food allergy/dietary exclusions, and a 3-stage animated generation sequence. |
+| **Weather-Aware Island Planner** | `/results` (`components/weather/`, `lib/weather.ts`, `lib/weather-planner.ts`) | Live Open-Meteo forecast for Zamboanga City, weekday dates for every day, rain/wind/temperature cards, island vs. waterfall suitability badges, automatic placement of Sta. Cruz / Once Islas / Merloquet Falls on the clearest days, same-day boat + waterfall conflict warnings, and graceful seasonal estimates beyond the 16-day forecast window. |
+| **Animated Stop-by-Stop Journey** | `/results` (`components/itinerary/animated-stop-journey.tsx`) | Celebratory output reveal presenting trips sequentially as **Stop 1 → Stop 2 → Stop N** with animated route connectors, Play/Pause tour playback, Replay Reveal, day filtering, animated sun/cloud/rain icons, weather-aware day tabs, and live stop spotlights. |
 | **Crabby AI Travel Concierge** | `components/brand/crabby-assistant.tsx`, `lib/crabby-chat.ts`, `app/api/chat/route.ts` | Interactive floating chat assistant supporting natural-language budget/group/interest/allergy queries, animated typing state, structured Stop 1 → Stop 2 → Stop 3 cards, one-click itinerary additions, and optional `GEMINI_API_KEY` enhancement. |
 | **Rule-Based Recommendation Engine** | `lib/recommendation-engine.ts` | Deterministic weighted scoring (30% interest, 30% budget, 20% group suitability, 10% duration, 10% service) plus hard exclusions for confirmed allergens, boat capacities, and strict budget limits. |
 | **Shared Transportation Calculator** | `lib/transportation-calculator.ts` | Calculates per-person, per-vehicle, per-boat, and *pakyaw* shared fares using `Ceiling(travelers / capacity)` across jeepneys, tricycles, rural buses, habal-habal, ride-hailing, and island boats. |
@@ -60,6 +61,25 @@ CRABBY uses a high-contrast coastal Vinta-inspired palette engineered for legibi
 
 ---
 
+## Date & Weather Intelligence
+
+1. **Real trip calendar**
+   - `TripPreferences.startDate` (ISO `YYYY-MM-DD`) flows through the planner, results dashboard, share links, and printed itinerary.
+   - `lib/trip-dates.ts` adds weekday/date labels without timezone drift.
+
+2. **Forecast with graceful degradation**
+   - `lib/weather.ts` requests `weather_code`, temperature, precipitation, and wind from Open-Meteo (no API key).
+   - Dates inside the 16-day window get a live forecast; past dates, far-future dates, and network failures fall back to transparent seasonal estimates.
+   - The UI distinguishes `forecast` from `climatology` so estimates are never presented as live data.
+
+3. **Weather-smart scheduling**
+   - Island, waterfall, and coastal stops get separate suitability scores based on rain, wind, and heat.
+   - `lib/weather-planner.ts` moves island and waterfall stops onto the best-weather day, preferring empty slots and otherwise swapping with a non-outdoor stop so each day keeps the same number of activities.
+   - The dashboard shows moved stops with an **Undo** action.
+   - Same-day boat + waterfall clashes and unsafe boat/falls weather are surfaced as explicit conflicts.
+
+---
+
 ## Project Structure
 
 ```text
@@ -87,6 +107,7 @@ components/
   planner/                        # Wizard steps, budget slider, allergy/interest selectors
   results/                        # Results dashboard, recommendation cards, transport panel
   share/                          # Share dialog (link + QR) and printable/PDF itinerary
+  weather/                        # Animated weather icons and weather-smart day outlook
 data/
   activities.ts                   # Cultural activities & accommodation tiers
   destinations.ts                 # Zamboanga attractions & natural spots
@@ -99,11 +120,14 @@ lib/
   itinerary-generator.ts          # Budget-strict sequential itinerary builder
   recommendation-engine.ts        # Weighted scoring & constraint filtering
   share-trip.ts                   # Compact URL encode/decode for zero-login trip sharing
-  storage.ts                      # Browser localStorage persistence
+  storage.ts                      # Browser localStorage persistence + weather-optimization flags
   transportation-calculator.ts    # Shared vehicle & boat splitting calculator
   travel-tips.ts                  # Contextual rule-based travel tips
+  trip-dates.ts                   # ISO date parsing, weekday labels & date-range helpers
+  weather.ts                      # Open-Meteo forecast, seasonal fallback, suitability & conflicts
+  weather-planner.ts              # Weather-smart island/waterfall day assignment
 tests/
-  run-tests.ts                    # Engine, budget, allergy, filter & chatbot tests
+  run-tests.ts                    # Engine, budget, allergy, filter, share, date & weather tests
 ```
 
 ---
@@ -140,7 +164,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ## Testing & Verification
 
 ```bash
-# Engine, budget, allergy, filter, and Crabby AI chatbot tests
+# Engine, budget, allergy, filter, share, date, weather, and chatbot tests
 npx tsx tests/run-tests.ts
 
 # TypeScript strict check
