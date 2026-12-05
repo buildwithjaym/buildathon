@@ -305,8 +305,91 @@
   }
 }
 
+@keyframes weather-sun-pulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.08) rotate(8deg);
+    opacity: 1;
+  }
+}
+
+@keyframes weather-cloud-drift {
+  0%, 100% {
+    transform: translateX(-3%);
+  }
+  50% {
+    transform: translateX(3%);
+  }
+}
+
+@keyframes weather-rain-fall {
+  0% {
+    transform: translateY(-2px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(7px);
+    opacity: 0;
+  }
+}
+
+@keyframes weather-bolt-flash {
+  0%, 46%, 54%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0));
+  }
+  50% {
+    opacity: 0.35;
+    filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.9));
+  }
+  78% {
+    opacity: 0.75;
+  }
+}
+
+@keyframes weather-card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-crabby-float {
   animation: crabby-float 4s ease-in-out infinite;
+}
+
+.animate-weather-sun {
+  /* gentle pulse for animated forecast icons */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: weather-sun-pulse 3.2s ease-in-out infinite;
+}
+
+.animate-weather-cloud {
+  animation: weather-cloud-drift 3.6s ease-in-out infinite;
+}
+
+.animate-weather-rain {
+  animation: weather-rain-fall 0.9s linear infinite;
+}
+
+.animate-weather-bolt {
+  animation: weather-bolt-flash 2.4s ease-in-out infinite;
+}
+
+.animate-weather-in {
+  opacity: 0;
+  animation: weather-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-stop-reveal {
@@ -398,7 +481,12 @@
   .animate-crab-leg-a,
   .animate-crab-leg-b,
   .animate-crab-blink,
-  .animate-crab-scuttle {
+  .animate-crab-scuttle,
+  .animate-weather-sun,
+  .animate-weather-cloud,
+  .animate-weather-rain,
+  .animate-weather-bolt,
+  .animate-weather-in {
     animation: none !important;
     opacity: 1 !important;
   }
