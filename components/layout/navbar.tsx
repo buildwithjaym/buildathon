@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   Compass,
   Home,
+  Languages,
   MapPin,
   Sparkles,
 } from "lucide-react";
@@ -16,13 +17,15 @@ const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/destinations", label: "Explore Destinations", icon: Compass },
   { href: "/map", label: "Interactive Map", icon: MapPin },
+  { href: "/salita", label: "Chavacano", icon: Languages },
 ];
 
 const MOBILE_TABS = [
   { href: "/", label: "Home", icon: Home, matchPrefix: false },
   { href: "/destinations", label: "Explore", icon: Compass, matchPrefix: true },
   { href: "/map", label: "Map", icon: MapPin, matchPrefix: true },
-  { href: "/plan", label: "Plan Trip", icon: Sparkles, matchPrefix: true },
+  { href: "/plan", label: "Plan", icon: Sparkles, matchPrefix: true },
+  { href: "/salita", label: "Salita", icon: Languages, matchPrefix: true },
   { href: "/results", label: "Saved", icon: BookmarkCheck, matchPrefix: true },
 ];
 
@@ -103,7 +106,7 @@ export function Navbar() {
         className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pt-2 md:hidden print:hidden"
         style={{ paddingBottom: "max(0.6rem, env(safe-area-inset-bottom))" }}
       >
-        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 rounded-[28px] border border-white/70 bg-white/75 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150">
+        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-6 rounded-[28px] border border-white/70 bg-white/75 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150">
           {MOBILE_TABS.map((tab) => {
             const active = isRouteActive(pathname, tab.href, tab.matchPrefix);
             const Icon = tab.icon;
