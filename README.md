@@ -22,6 +22,7 @@ CRABBY is a public, zero-login tourism recommendation, itinerary sequencing, and
 | **Interactive Route Map** | `/map` & `/results` (`components/map/tourism-map.tsx`) | Powered by MapLibre GL + CARTO basemap with category filters, numbered Stop pins, animated Stop 1 → Stop N `<MapRoute>` playback, and camera fly-to transitions. |
 | **Destinations & Eats Directory** | `/destinations` (`components/destinations/destination-grid.tsx`) | Searchable catalog of Zamboanga islands, waterfalls, heritage landmarks, local dining spots, activities, and stays. |
 | **Share & Export My Trip** | `/results` (`components/share/`), `lib/share-trip.ts` | Zero-login share links that rebuild the exact stop sequence, QR code scanning, native device sharing, copy link, and a printable/PDF pocket itinerary with transit notes, budget lines, and allergy guardrails. |
+| **Chavacano Live Translator** | `/salita` (`components/translate/`, `lib/chavacano.ts`, `app/api/translate/route.ts`) | Speech-first Tagalog/English → Zamboangueño Chavacano translator with live interim results, spoken output, auto-speak, copy, recent phrases, a full-screen “show to a local” card, and a ~95-card offline phrasebook across eight travel categories. Optional `GEMINI_API_KEY` enables AI-assisted drafts; the curated engine and phrasebook work with no key or signal. |
 
 ---
 
@@ -80,15 +81,41 @@ CRABBY uses a high-contrast coastal Vinta-inspired palette engineered for legibi
 
 ---
 
+## Chavacano Live Translator
+
+1. **Speech-first translation**
+   - `/salita` uses the browser Web Speech API for live Tagalog (`fil-PH`) or English (`en-PH`) recognition with interim results translated as you speak.
+   - Chavacano output is read aloud through SpeechSynthesis, preferring an `es-PH`/Spanish voice to approximate Zamboangueño pronunciation.
+   - Browsers without speech APIs fall back cleanly to typed input and the phrasebook cards.
+
+2. **Hybrid offline engine**
+   - `lib/chavacano.ts` resolves curated phrasebook cards first, then applies Tagalog/English sentence patterns, a travel dictionary, and Spanish number handling.
+   - Results are labelled `curated`, `pattern`, `dictionary`, `ai`, or `none`, with honest confidence badges and safety notes.
+   - The engine never invents prices, schedules, or places; unknown sentences return an empty result instead of gibberish.
+
+3. **Optional AI assist**
+   - `app/api/translate/route.ts` returns the offline draft by default.
+   - When `GEMINI_API_KEY` is configured, tapping **Improve with AI** asks Gemini for a natural Chavacano phrasing and pronunciation hint, with a short timeout and offline fallback.
+
+4. **Phrasebook and attribution**
+   - `data/chavacano-phrases.ts` ships ~95 traveler phrases across essentials, greetings, directions, boats, market, food/allergies, emergencies, and island days.
+   - Entries include Tagalog, English, Chavacano, pronunciation hints, aliases, and searchable notes.
+   - Curated content is adapted from [Wikivoyage's Chavacano phrasebook](https://en.wikivoyage.org/wiki/Chavacano_phrasebook) under CC BY-SA 4.0.
+   - For medical, legal, or safety conversations, use a human interpreter or a local tourism officer; the app says this explicitly.
+
+---
+
 ## Project Structure
 
 ```text
 app/
   api/chat/route.ts               # POST /api/chat route handler (grounded + optional Gemini)
+  api/translate/route.ts          # POST /api/translate offline engine + optional Gemini assist
   destinations/page.tsx           # Zamboanga destinations & eats directory
   map/page.tsx                    # Standalone interactive Zamboanga map
   plan/page.tsx                   # 3-step smart trip planner
   results/page.tsx                # Itinerary, animated Stop journey, map, & budget dashboard
+  salita/page.tsx                 # Chavacano live translator & offline phrasebook
   globals.css                     # Theme tokens, Vinta patterns, and custom keyframes
   layout.tsx                      # Root layout with CrabbyPreloader, Navbar, and Footer
   page.tsx                        # Landing page
@@ -107,14 +134,19 @@ components/
   planner/                        # Wizard steps, budget slider, allergy/interest selectors
   results/                        # Results dashboard, recommendation cards, transport panel
   share/                          # Share dialog (link + QR) and printable/PDF itinerary
+  translate/                      # Chavacano translator, result card, phrasebook & full-screen card
   weather/                        # Animated weather icons and weather-smart day outlook
 data/
   activities.ts                   # Cultural activities & accommodation tiers
+  chavacano-phrases.ts            # Curated Chavacano phrasebook with aliases & pronunciations
   destinations.ts                 # Zamboanga attractions & natural spots
   restaurants.ts                  # Local dining stops with allergen metadata
   transportation.ts               # Jeepney, tricycle, pakyaw, bus, habal-habal & boat fares
+hooks/
+  use-speech.ts                   # Web Speech recognition + Spanish-voice speech synthesis hooks
 lib/
   budget-calculator.ts            # Group/per-person totals, transit math & savings swaps
+  chavacano.ts                    # Offline phrase matching, pattern rules, dictionary & search engine
   crabby-chat.ts                  # Natural-language parser & Stop 1-3 route recommender
   destination-filter.ts           # Search, category & allergen/dietary safety checks
   itinerary-generator.ts          # Budget-strict sequential itinerary builder
@@ -127,7 +159,7 @@ lib/
   weather.ts                      # Open-Meteo forecast, seasonal fallback, suitability & conflicts
   weather-planner.ts              # Weather-smart island/waterfall day assignment
 tests/
-  run-tests.ts                    # Engine, budget, allergy, filter, share, date & weather tests
+  run-tests.ts                    # Engine, budget, allergy, filter, share, date, weather & Chavacano tests
 ```
 
 ---
