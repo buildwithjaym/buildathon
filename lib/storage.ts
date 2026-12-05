@@ -1,3 +1,4 @@
+import type { SavedChavacanoTranslation } from "@/types/chavacano";
 import type { ItineraryItem } from "@/types/recommendation";
 import type { TripPreferences } from "@/types/trip";
 
@@ -6,9 +7,11 @@ const STORAGE_KEYS = {
   ITINERARY: "crabby_trip_itinerary_v1",
   ITINERARY_PREF_HASH: "crabby_itinerary_pref_hash_v1",
   WEATHER_OPTIMIZED_DATES: "crabby_weather_optimized_dates_v1",
+  TRANSLATIONS: "crabby_chavacano_history_v1",
 } as const;
 
 const MAX_WEATHER_DATES = 20;
+const MAX_SAVED_TRANSLATIONS = 12;
 
 export function hashPreferences(prefs: TripPreferences): string {
   return JSON.stringify({
@@ -125,6 +128,73 @@ export function clearTripStorage(): void {
     window.localStorage.removeItem(STORAGE_KEYS.ITINERARY);
     window.localStorage.removeItem(STORAGE_KEYS.ITINERARY_PREF_HASH);
     window.localStorage.removeItem(STORAGE_KEYS.WEATHER_OPTIMIZED_DATES);
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSavedTranslations(): SavedChavacanoTranslation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.TRANSLATIONS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is SavedChavacanoTranslation => {
+      if (!entry || typeof entry !== "object") return false;
+      const candidate = entry as Partial<SavedChavacanoTranslation>;
+      return (
+        typeof candidate.id === "string" &&
+        typeof candidate.input === "string" &&
+        typeof candidate.chavacano === "string" &&
+        (candidate.sourceLanguage === "Tagalog" ||
+          candidate.sourceLanguage === "English") &&
+        typeof candidate.createdAt === "number"
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function saveTranslationToHistory(
+  entry: Omit<SavedChavacanoTranslation, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: number;
+  },
+): SavedChavacanoTranslation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const now = entry.createdAt ?? Date.now();
+    const saved: SavedChavacanoTranslation = {
+      id: entry.id ?? `${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      input: entry.input.trim(),
+      chavacano: entry.chavacano.trim(),
+      sourceLanguage: entry.sourceLanguage,
+      createdAt: now,
+    };
+    if (!saved.input || !saved.chavacano) return loadSavedTranslations();
+
+    const existing = loadSavedTranslations().filter(
+      (item) =>
+        !(
+          item.input.toLocaleLowerCase() === saved.input.toLocaleLowerCase() &&
+          item.chavacano.toLocaleLowerCase() ===
+            saved.chavacano.toLocaleLowerCase()
+        ),
+    );
+    const next = [saved, ...existing].slice(0, MAX_SAVED_TRANSLATIONS);
+    window.localStorage.setItem(STORAGE_KEYS.TRANSLATIONS, JSON.stringify(next));
+    return next;
+  } catch {
+    return loadSavedTranslations();
+  }
+}
+
+export function clearSavedTranslations(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.TRANSLATIONS);
   } catch {
     // Ignore
   }
