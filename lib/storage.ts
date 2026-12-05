@@ -5,7 +5,10 @@ const STORAGE_KEYS = {
   PREFERENCES: "crabby_trip_preferences_v1",
   ITINERARY: "crabby_trip_itinerary_v1",
   ITINERARY_PREF_HASH: "crabby_itinerary_pref_hash_v1",
+  WEATHER_OPTIMIZED_DATES: "crabby_weather_optimized_dates_v1",
 } as const;
+
+const MAX_WEATHER_DATES = 20;
 
 export function hashPreferences(prefs: TripPreferences): string {
   return JSON.stringify({
@@ -75,12 +78,53 @@ export function loadItinerary(): {
   }
 }
 
+export function hasWeatherOptimized(startDate: string | undefined): boolean {
+  if (typeof window === "undefined" || !startDate) return false;
+  try {
+    const raw = window.localStorage.getItem(
+      STORAGE_KEYS.WEATHER_OPTIMIZED_DATES,
+    );
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    return (
+      Array.isArray(parsed) &&
+      parsed.some((entry) => entry === startDate)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function markWeatherOptimized(startDate: string | undefined): void {
+  if (typeof window === "undefined" || !startDate) return;
+  try {
+    const raw = window.localStorage.getItem(
+      STORAGE_KEYS.WEATHER_OPTIMIZED_DATES,
+    );
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    const existing = Array.isArray(parsed)
+      ? parsed.filter((entry): entry is string => typeof entry === "string")
+      : [];
+    const next = [
+      ...existing.filter((entry) => entry !== startDate),
+      startDate,
+    ].slice(-MAX_WEATHER_DATES);
+    window.localStorage.setItem(
+      STORAGE_KEYS.WEATHER_OPTIMIZED_DATES,
+      JSON.stringify(next),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function clearTripStorage(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(STORAGE_KEYS.PREFERENCES);
     window.localStorage.removeItem(STORAGE_KEYS.ITINERARY);
     window.localStorage.removeItem(STORAGE_KEYS.ITINERARY_PREF_HASH);
+    window.localStorage.removeItem(STORAGE_KEYS.WEATHER_OPTIMIZED_DATES);
   } catch {
     // Ignore
   }
