@@ -1,5 +1,6 @@
 import { createItineraryItemByDestinationId } from "@/lib/itinerary-generator";
 import { generateRecommendations } from "@/lib/recommendation-engine";
+import { isValidISODate } from "@/lib/trip-dates";
 import type { ItineraryItem, ItinerarySlot } from "@/types/recommendation";
 import type {
   Allergen,
@@ -78,6 +79,7 @@ type CompactItem = [
 ];
 
 interface CompactPreferences {
+  sd?: string;
   d: number;
   t: number;
   tp: TravelerPreset;
@@ -190,6 +192,7 @@ export function encodeTripForShare(
   const payload: CompactTrip = {
     v: SHARE_VERSION,
     p: {
+      sd: isValidISODate(prefs.startDate) ? prefs.startDate : undefined,
       d: prefs.durationDays,
       t: prefs.travelers,
       tp: prefs.travelerPreset,
@@ -258,6 +261,9 @@ export function decodeSharedTrip(payload: string): SharedTrip | null {
 
   const prefs: TripPreferences = {
     destination: "Zamboanga City",
+    startDate: isValidISODate(compactPrefs.sd)
+      ? compactPrefs.sd
+      : undefined,
     durationDays,
     travelers,
     travelerPreset: deriveTravelerPreset(
