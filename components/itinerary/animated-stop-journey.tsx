@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Bus,
   ChevronRight,
+  CloudSun,
   MapPin,
   Navigation,
   Pause,
@@ -14,9 +16,16 @@ import {
   Sparkles,
 } from "lucide-react";
 import { CrabbyMascot } from "@/components/brand/crabby-mascot";
+import { WeatherIcon } from "@/components/weather/weather-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { getTripDayDates } from "@/lib/trip-dates";
+import {
+  getWeatherStopAlert,
+  weatherForDay,
+  type DayWeather,
+} from "@/lib/weather";
 import { cn, formatPHP } from "@/lib/utils";
 import type { ItineraryItem } from "@/types/recommendation";
 
@@ -24,6 +33,9 @@ interface AnimatedStopJourneyProps {
   items: ItineraryItem[];
   travelers: number;
   durationDays: number;
+  startDate?: string;
+  weatherDays?: DayWeather[];
+  weatherRevision?: number;
   onViewMap: (destinationId: string) => void;
   onOpenTimeline?: () => void;
   autoPlayOnMount?: boolean;
@@ -40,6 +52,9 @@ export function AnimatedStopJourney({
   items,
   travelers,
   durationDays,
+  startDate,
+  weatherDays,
+  weatherRevision = 0,
   onViewMap,
   onOpenTimeline,
   autoPlayOnMount = true,
@@ -63,6 +78,19 @@ export function AnimatedStopJourney({
     safeActiveIndex + 1 < visibleStops.length
       ? visibleStops[safeActiveIndex + 1]
       : null;
+
+  const tripDates = useMemo(
+    () => getTripDayDates(startDate, durationDays),
+    [startDate, durationDays],
+  );
+  const hasWeather = Boolean(weatherDays && weatherDays.length > 0);
+  const activeWeather = activeStop
+    ? weatherForDay(weatherDays, activeStop.day)
+    : undefined;
+  const activeDate = activeStop ? tripDates[activeStop.day - 1] : undefined;
+  const activeWeatherAlert = activeStop
+    ? getWeatherStopAlert(activeStop, activeWeather)
+    : null;
 
   useEffect(() => {
     if (!isTourPlaying || visibleStops.length <= 1) return;
@@ -123,6 +151,12 @@ export function AnimatedStopJourney({
               <Badge variant="outline" className="bg-white/90 text-crabby-black">
                 {visibleStops.length} Stop{visibleStops.length === 1 ? "" : "s"}
               </Badge>
+              {hasWeather && (
+                <Badge className="bg-sky-100 text-sky-900">
+                  <CloudSun className="mr-1 h-3 w-3" />
+                  Weather-smart
+                </Badge>
+              )}
             </div>
             <h2 className="mt-1.5 text-xl font-extrabold tracking-tight text-crabby-black sm:text-2xl">
               Your Zamboanga Route: Stop 1 → Stop {visibleStops.length}
@@ -152,24 +186,45 @@ export function AnimatedStopJourney({
               >
                 All
               </button>
-              {days.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => {
-                    setSelectedDay(d);
-                    setActiveIndex(0);
-                  }}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 text-xs font-bold transition-colors",
-                    selectedDay === d
-                      ? "bg-crabby-red text-white"
-                      : "text-muted-foreground hover:text-crabby-black",
-                  )}
-                >
-                  Day {d}
-                </button>
-              ))}
+              {days.map((d) => {
+                const dayWeather = weatherForDay(weatherDays, d);
+                const dayDate = tripDates[d - 1];
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDay(d);
+                      setActiveIndex(0);
+                    }}
+                    className={cn(
+                      "flex min-w-[3.4rem] flex-col items-center rounded-lg px-2 py-1 text-[11px] font-bold leading-tight transition-all duration-200",
+                      selectedDay === d
+                        ? "bg-crabby-red text-white shadow-xs"
+                        : "text-muted-foreground hover:bg-muted hover:text-crabby-black",
+                    )}
+                  >
+                    <span className="flex items-center gap-1">
+                      Day {d}
+                      {dayWeather && (
+                        <WeatherIcon
+                          kind={dayWeather.kind}
+                          className="h-3 w-3"
+                          animated={selectedDay === d}
+                        />
+                      )}
+                    </span>
+                    {dayDate && (
+                      <span className="mt-0.5 text-[9px] font-semibold opacity-75">
+                        {dayDate.weekdayShort}
+                        {dayWeather
+                          ? ` · ${Math.round(dayWeather.tempMaxC)}°`
+                          : ""}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -230,10 +285,13 @@ export function AnimatedStopJourney({
           const isActive = idx === safeActiveIndex;
           const isCompleted = idx < safeActiveIndex;
           const stopNumber = idx + 1;
+          const stopWeather = weatherForDay(weatherDays, stop.day);
+          const stopDate = tripDates[stop.day - 1];
+          const stopAlert = getWeatherStopAlert(stop, stopWeather);
 
           return (
             <div
-              key={`${stop.id}-${revealCycle}`}
+              key={`${stop.id}-${stop.day}-${selectedDay}-${revealCycle}-${weatherRevision}`}
               style={{ animationDelay: `${idx * 150}ms` }}
               className="animate-stop-reveal flex flex-col md:flex-row md:items-center"
             >
@@ -266,12 +324,21 @@ export function AnimatedStopJourney({
                     Stop {stopNumber}
                   </span>
 
-                  <Badge
-                    variant="outline"
-                    className={cn("text-[10px] font-bold", SLOT_PILL[stop.slot])}
-                  >
-                    D{stop.day} • {stop.slot}
-                  </Badge>
+                  <div className="flex items-center gap-1">
+                    {stopWeather && (
+                      <WeatherIcon
+                        kind={stopWeather.kind}
+                        className="h-3.5 w-3.5 text-sky-600"
+                        animated={isActive}
+                      />
+                    )}
+                    <Badge
+                      variant="outline"
+                      className={cn("text-[10px] font-bold", SLOT_PILL[stop.slot])}
+                    >
+                      D{stop.day} • {stop.slot}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div className="mt-2.5">
@@ -282,6 +349,13 @@ export function AnimatedStopJourney({
                     <MapPin className="h-3 w-3 shrink-0 text-crabby-red" />
                     {stop.location}
                   </p>
+                  {stopDate && (
+                    <p className="mt-0.5 truncate text-[10px] font-semibold text-sky-700">
+                      {stopDate.fullLabel}
+                      {stopWeather ? ` · ${stopWeather.label}` : ""}
+                      {stopAlert ? " · check weather" : ""}
+                    </p>
+                  )}
                 </div>
 
                 <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2">
@@ -358,6 +432,17 @@ export function AnimatedStopJourney({
                 <span className="text-xs font-semibold text-muted-foreground">
                   Day {activeStop.day} • {activeStop.slot}
                 </span>
+                {activeWeather && activeDate && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-900 ring-1 ring-sky-200">
+                    <WeatherIcon
+                      kind={activeWeather.kind}
+                      className="h-3 w-3"
+                      animated
+                    />
+                    {activeDate.fullLabel} · {activeWeather.label} ·{" "}
+                    {Math.round(activeWeather.tempMaxC)}°
+                  </span>
+                )}
               </div>
               <h3 className="text-base font-extrabold text-crabby-black sm:text-lg">
                 {activeStop.title}
@@ -366,6 +451,27 @@ export function AnimatedStopJourney({
                 <Bus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-crabby-green" />
                 <span>{activeStop.transportationNotes}</span>
               </p>
+
+              {activeWeatherAlert && (
+                <div
+                  className={cn(
+                    "flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold",
+                    activeWeatherAlert.tone === "danger"
+                      ? "bg-red-50 text-red-900"
+                      : "bg-amber-50 text-amber-900",
+                  )}
+                >
+                  <AlertTriangle
+                    className={cn(
+                      "mt-0.5 h-3 w-3 shrink-0",
+                      activeWeatherAlert.tone === "danger"
+                        ? "text-red-700"
+                        : "text-amber-700",
+                    )}
+                  />
+                  <span>{activeWeatherAlert.message}</span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
