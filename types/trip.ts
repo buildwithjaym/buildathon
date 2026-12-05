@@ -39,6 +39,8 @@ export type BudgetMode = "total" | "per_person";
 
 export interface TripPreferences {
   destination: "Zamboanga City";
+  /** Optional ISO date (YYYY-MM-DD) for the first day of the trip. */
+  startDate?: string;
   durationDays: number;
   travelers: number;
   travelerPreset: TravelerPreset;
