@@ -1,4 +1,10 @@
 import { calculateBudgetSummary } from "../lib/budget-calculator";
+import {
+  CHAVACANO_CATEGORIES,
+  CHAVACANO_PHRASES,
+  searchChavacanoPhrases,
+  translateToChavacano,
+} from "../lib/chavacano";
 import { generateCrabbyChatResponse } from "../lib/crabby-chat";
 import { filterDestinationsForExplore } from "../lib/destination-filter";
 import { generateItinerary } from "../lib/itinerary-generator";
@@ -371,6 +377,184 @@ function runAllTests() {
   expect(
     conflicts.some((conflict) => conflict.kind === "same-day"),
     "Boat + waterfall on one day must be flagged",
+  );
+
+  // TEST 14: Curated Tagalog phrase resolves exactly and safely
+  const toiletTranslation = translateToChavacano(
+    "Saan ang banyo?",
+    "Tagalog",
+  );
+  expectEqual(
+    toiletTranslation.chavacano,
+    "Donde el baño?",
+    "The toilet phrase resolves to the curated Chavacano card",
+  );
+  expectEqual(
+    toiletTranslation.confidence,
+    "high",
+    "Curated phrases are marked high confidence",
+  );
+  expectEqual(
+    toiletTranslation.method,
+    "curated",
+    "Curated phrases report the curated method",
+  );
+
+  // TEST 15: Curated English phrase includes pronunciation
+  const boatFareTranslation = translateToChavacano(
+    "How much is the boat fare?",
+    "English",
+  );
+  expectEqual(
+    boatFareTranslation.chavacano,
+    "De cuanto el pasaje na bote?",
+    "The boat-fare phrase resolves to the curated Chavacano card",
+  );
+  expect(
+    Boolean(boatFareTranslation.pronunciation),
+    "Curated phrases should include a pronunciation hint",
+  );
+
+  // TEST 16: Pattern translation handles new nouns
+  const boatPrice = translateToChavacano("Magkano ang bote?", "Tagalog");
+  expectEqual(
+    boatPrice.chavacano,
+    "De cuanto el bote?",
+    "The pricing pattern translates a new Tagalog noun",
+  );
+  expectEqual(
+    boatPrice.method,
+    "pattern",
+    "Pattern translations are labelled as drafts",
+  );
+  expectEqual(
+    boatPrice.confidence,
+    "medium",
+    "Pattern translations use medium confidence",
+  );
+
+  // TEST 17: English place-name pattern
+  const islandIntent = translateToChavacano(
+    "I want to go to Sta. Cruz Island",
+    "English",
+  );
+  expectEqual(
+    islandIntent.chavacano,
+    "Quiere yo anda na Isla de Sta. Cruz.",
+    "The place-name pattern keeps Sta. Cruz intact",
+  );
+  expectEqual(
+    islandIntent.method,
+    "pattern",
+    "Generated island sentences are pattern drafts",
+  );
+
+  // TEST 18: Numerals normalize before phrase matching
+  const tableForTwo = translateToChavacano("Table para sa 2", "Tagalog");
+  expectEqual(
+    tableForTwo.chavacano,
+    "Un mesa para dos persona, favor.",
+    "Digits normalize to Tagalog number words before matching",
+  );
+  expectEqual(
+    tableForTwo.method,
+    "curated",
+    "The numeric table phrase still hits the curated card",
+  );
+
+  // TEST 19: Allergy pattern keeps the safety note
+  const peanutAllergy = translateToChavacano(
+    "I am allergic to peanuts",
+    "English",
+  );
+  expectEqual(
+    peanutAllergy.chavacano,
+    "Tiene yo alergia na mani.",
+    "The allergy pattern translates peanuts",
+  );
+  expect(
+    (peanutAllergy.note ?? "").toLowerCase().includes("allerg"),
+    "Allergy drafts must keep the safety note",
+  );
+
+  // TEST 20: Cross-language phrasebook fallback
+  const crossLanguage = translateToChavacano(
+    "Where is the toilet?",
+    "Tagalog",
+  );
+  expectEqual(
+    crossLanguage.chavacano,
+    "Donde el baño?",
+    "English input still matches when Tagalog is selected",
+  );
+  expectEqual(
+    crossLanguage.confidence,
+    "high",
+    "Cross-language matches remain high confidence",
+  );
+
+  // TEST 21: Unknown sentences fail honestly instead of inventing a phrase
+  const unknownTranslation = translateToChavacano(
+    "Zzzz qqqq xxxx",
+    "English",
+  );
+  expectEqual(
+    unknownTranslation.method,
+    "none",
+    "Unknown sentences return no translation instead of gibberish",
+  );
+  expectEqual(
+    unknownTranslation.chavacano,
+    "",
+    "Unknown sentences have an empty translation",
+  );
+
+  // TEST 22: Phrasebook integrity
+  expect(
+    CHAVACANO_PHRASES.length >= 90,
+    "The phrasebook should ship at least 90 traveler phrases",
+  );
+  expectEqual(
+    CHAVACANO_CATEGORIES.length,
+    8,
+    "The phrasebook should cover eight travel categories",
+  );
+
+  const phraseIds = new Set<string>();
+  for (const phrase of CHAVACANO_PHRASES) {
+    expect(!phraseIds.has(phrase.id), `Duplicate phrase id: ${phrase.id}`);
+    phraseIds.add(phrase.id);
+    expect(Boolean(phrase.tagalog.trim()), `Missing Tagalog: ${phrase.id}`);
+    expect(Boolean(phrase.english.trim()), `Missing English: ${phrase.id}`);
+    expect(Boolean(phrase.chavacano.trim()), `Missing Chavacano: ${phrase.id}`);
+    expect(
+      CHAVACANO_CATEGORIES.some((category) => category.id === phrase.category),
+      `Unknown category on ${phrase.id}`,
+    );
+  }
+
+  for (const category of CHAVACANO_CATEGORIES) {
+    const count = CHAVACANO_PHRASES.filter(
+      (phrase) => phrase.category === category.id,
+    ).length;
+    expect(count >= 5, `Category ${category.id} needs at least 5 phrases`);
+  }
+
+  // TEST 23: Search finds curated cards and respects category filters
+  const banyoResults = searchChavacanoPhrases("banyo");
+  expect(
+    banyoResults.some((phrase) => phrase.id === "ess-where-toilet"),
+    "Searching for banyo should find the toilet card",
+  );
+
+  const transportSearch = searchChavacanoPhrases("boat", "transport");
+  expect(
+    transportSearch.length >= 2,
+    "Transport search should return boat phrases",
+  );
+  expect(
+    transportSearch.every((phrase) => phrase.category === "transport"),
+    "Category search must not leak other categories",
   );
 
   console.log("ALL CRABBY ENGINE TESTS PASSED.");
