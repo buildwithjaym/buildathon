@@ -19,6 +19,7 @@ interface ItineraryItemCardProps {
   travelers: number;
   stopNumber?: number;
   animationIndex?: number;
+  weatherAlert?: { tone: "warning" | "danger"; message: string } | null;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMoveUp: () => void;
@@ -39,6 +40,7 @@ export function ItineraryItemCard({
   travelers,
   stopNumber,
   animationIndex = 0,
+  weatherAlert,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -146,6 +148,25 @@ export function ItineraryItemCard({
         <Bus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-crabby-green" />
         <span>{item.transportationNotes}</span>
       </div>
+
+      {weatherAlert && (
+        <div
+          className={cn(
+            "mt-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px]",
+            weatherAlert.tone === "danger"
+              ? "border-red-200 bg-red-50/80 text-red-950"
+              : "border-amber-200 bg-amber-50/80 text-amber-950",
+          )}
+        >
+          <AlertTriangle
+            className={cn(
+              "mt-0.5 h-3.5 w-3.5 shrink-0",
+              weatherAlert.tone === "danger" ? "text-red-700" : "text-amber-700",
+            )}
+          />
+          <span>{weatherAlert.message}</span>
+        </div>
+      )}
 
       {item.warnings.length > 0 && (
         <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950">

@@ -1,12 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, Calendar, Plus, RotateCcw, Sparkles } from "lucide-react";
+import {
+  ArrowDown,
+  Calendar,
+  CloudSun,
+  Mountain,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Waves,
+} from "lucide-react";
 import { ItineraryItemCard } from "@/components/itinerary/itinerary-item";
+import { WeatherIcon } from "@/components/weather/weather-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createItineraryItemByDestinationId } from "@/lib/itinerary-generator";
 import { getAllTourismEntries } from "@/lib/recommendation-engine";
+import { getTripDayDates } from "@/lib/trip-dates";
+import {
+  assessDayWeather,
+  getOutdoorProfile,
+  getWeatherStopAlert,
+  weatherForDay,
+  type DayWeather,
+  type OutdoorKind,
+} from "@/lib/weather";
 import { formatPHP } from "@/lib/utils";
 import type {
   ItineraryItem,
@@ -19,9 +38,27 @@ interface ItineraryTimelineProps {
   prefs: TripPreferences;
   items: ItineraryItem[];
   recommendations: RecommendationItem[];
+  startDate?: string;
+  weatherDays?: DayWeather[];
   onUpdateItems: (next: ItineraryItem[]) => void;
   onReset: () => void;
   onViewMap: (destinationId: string) => void;
+}
+
+const OUTDOOR_LEVEL_STYLES = {
+  great: "bg-emerald-100 text-emerald-900 ring-emerald-200",
+  okay: "bg-amber-100 text-amber-900 ring-amber-200",
+  poor: "bg-red-100 text-red-900 ring-red-200",
+} as const;
+
+function getDayOutdoorKind(dayItems: ItineraryItem[]): OutdoorKind | null {
+  const kinds = dayItems
+    .map((item) => getOutdoorProfile(item.destinationId)?.kind)
+    .filter((kind): kind is OutdoorKind => Boolean(kind));
+  if (kinds.includes("waterfall")) return "waterfall";
+  if (kinds.includes("island")) return "island";
+  if (kinds.includes("coastal")) return "coastal";
+  return null;
 }
 
 const SLOTS: ItinerarySlot[] = ["Morning", "Lunch", "Afternoon", "Evening"];
@@ -30,11 +67,14 @@ export function ItineraryTimeline({
   prefs,
   items,
   recommendations,
+  startDate,
+  weatherDays,
   onUpdateItems,
   onReset,
   onViewMap,
 }: ItineraryTimelineProps) {
   const allOptions = getAllTourismEntries();
+  const tripDates = getTripDayDates(startDate, prefs.durationDays);
   const [selectedAddId, setSelectedAddId] = useState(
     recommendations[0]?.id ?? allOptions[0]?.id ?? "fort-pilar",
   );
@@ -206,11 +246,27 @@ export function ItineraryTimeline({
             (sum, i) => sum + i.estimatedGroupCost,
             0,
           );
+          const dayWeather = weatherForDay(weatherDays, day);
+          const dayDate = tripDates[day - 1];
+          const dayOutdoorKind = getDayOutdoorKind(dayItems);
+          const dayAssessment = dayWeather
+            ? assessDayWeather(dayWeather)
+            : null;
+          const suitability =
+            dayAssessment && dayOutdoorKind
+              ? dayAssessment[dayOutdoorKind]
+              : null;
+          const OutdoorIcon =
+            dayOutdoorKind === "waterfall"
+              ? Mountain
+              : dayOutdoorKind === "island"
+                ? Waves
+                : CloudSun;
 
           return (
             <section key={day} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-crabby-cream/60 px-4 py-3">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-crabby-cream/60 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <Calendar className="h-4 w-4 text-crabby-red" />
                   <h3 className="text-base font-extrabold text-crabby-black">
                     Day {day}: Stop 1 → Stop {Math.max(1, dayItems.length)}
@@ -218,6 +274,35 @@ export function ItineraryTimeline({
                   <Badge className="bg-white text-crabby-black">
                     {dayItems.length} stop{dayItems.length === 1 ? "" : "s"}
                   </Badge>
+                  {dayDate && (
+                    <Badge className="bg-sky-100 text-sky-950">
+                      <Calendar className="mr-1 h-3 w-3" />
+                      {dayDate.fullLabel}
+                    </Badge>
+                  )}
+                  {dayWeather && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-sky-900 ring-1 ring-sky-200"
+                      title={dayWeather.label}
+                    >
+                      <WeatherIcon
+                        kind={dayWeather.kind}
+                        className="h-3.5 w-3.5 text-sky-600"
+                        animated
+                      />
+                      {Math.round(dayWeather.tempMaxC)}° ·{" "}
+                      {Math.round(dayWeather.precipitationProbability)}% rain
+                    </span>
+                  )}
+                  {suitability && dayOutdoorKind && (
+                    <Badge
+                      className={`ring-1 ${OUTDOOR_LEVEL_STYLES[suitability.level]}`}
+                      title={suitability.note}
+                    >
+                      <OutdoorIcon className="mr-1 h-3 w-3" />
+                      {suitability.label}
+                    </Badge>
+                  )}
                 </div>
                 <span className="font-mono text-sm font-bold text-crabby-black">
                   Day Subtotal: {formatPHP(daySubtotal)}
@@ -231,37 +316,47 @@ export function ItineraryTimeline({
                 </div>
               ) : (
                 <div className="space-y-2 pl-1 sm:pl-3">
-                  {dayItems.map((item, idx) => (
-                    <div key={`${item.id}-${animCycle}`} className="relative flex gap-3 sm:gap-4">
-                      {/* Numbered Stop Node + Animated Connector Rail */}
-                      <div className="flex flex-col items-center pt-4">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-crabby-red text-xs font-extrabold text-white shadow-sm ring-4 ring-crabby-cream">
-                          {idx + 1}
-                        </span>
-                        {idx < dayItems.length - 1 && (
-                          <div className="my-1.5 flex flex-1 flex-col items-center">
-                            <div className="animate-route-flow-y min-h-[28px] w-[3px] flex-1 rounded-full" />
-                            <ArrowDown className="mt-0.5 h-3.5 w-3.5 text-crabby-red" />
-                          </div>
-                        )}
-                      </div>
+                  {dayItems.map((item, idx) => {
+                    const weatherAlert = getWeatherStopAlert(
+                      item,
+                      dayWeather,
+                    );
+                    return (
+                      <div
+                        key={`${item.id}-${animCycle}`}
+                        className="relative flex gap-3 sm:gap-4"
+                      >
+                        {/* Numbered Stop Node + Animated Connector Rail */}
+                        <div className="flex flex-col items-center pt-4">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-crabby-red text-xs font-extrabold text-white shadow-sm ring-4 ring-crabby-cream">
+                            {idx + 1}
+                          </span>
+                          {idx < dayItems.length - 1 && (
+                            <div className="my-1.5 flex flex-1 flex-col items-center">
+                              <div className="animate-route-flow-y min-h-[28px] w-[3px] flex-1 rounded-full" />
+                              <ArrowDown className="mt-0.5 h-3.5 w-3.5 text-crabby-red" />
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="min-w-0 flex-1 pb-2">
-                        <ItineraryItemCard
-                          item={item}
-                          travelers={prefs.travelers}
-                          stopNumber={idx + 1}
-                          animationIndex={idx}
-                          canMoveUp={idx > 0}
-                          canMoveDown={idx < dayItems.length - 1}
-                          onMoveUp={() => handleMove(day, idx, -1)}
-                          onMoveDown={() => handleMove(day, idx, 1)}
-                          onRemove={() => handleRemove(item.id)}
-                          onViewMap={onViewMap}
-                        />
+                        <div className="min-w-0 flex-1 pb-2">
+                          <ItineraryItemCard
+                            item={item}
+                            travelers={prefs.travelers}
+                            stopNumber={idx + 1}
+                            animationIndex={idx}
+                            canMoveUp={idx > 0}
+                            canMoveDown={idx < dayItems.length - 1}
+                            weatherAlert={weatherAlert}
+                            onMoveUp={() => handleMove(day, idx, -1)}
+                            onMoveDown={() => handleMove(day, idx, 1)}
+                            onRemove={() => handleRemove(item.id)}
+                            onViewMap={onViewMap}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
