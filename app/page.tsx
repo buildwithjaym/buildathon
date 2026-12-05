@@ -2,17 +2,21 @@ import Link from "next/link";
 import {
   ArrowRight,
   Compass,
+  Languages,
   MapPin,
+  Mic,
   PiggyBank,
   Route,
   Sparkles,
   Users,
+  WifiOff,
 } from "lucide-react";
 import { CrabbyAssistant } from "@/components/brand/crabby-assistant";
 import { CrabbyMascot } from "@/components/brand/crabby-mascot";
 import { DestinationCard } from "@/components/destinations/destination-card";
 import { Badge } from "@/components/ui/badge";
 import { ZAMBOANGA_DESTINATIONS } from "@/data/destinations";
+import { CHAVACANO_PHRASES } from "@/lib/chavacano";
 
 const FEATURED_IDS = [
   "sta-cruz-island",
@@ -237,6 +241,66 @@ export default function HomePage() {
               Start Planning Now
               <ArrowRight className="h-4 w-4" />
             </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* CHAVACANO TRANSLATOR CALLOUT */}
+      <section className="mx-auto max-w-7xl px-4 pt-14 pb-4 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-3xl bg-crabby-black p-6 text-white shadow-xl sm:p-10">
+          <div
+            aria-hidden="true"
+            className="vinta-diamonds absolute inset-y-0 right-0 w-1/2 opacity-15"
+          />
+          <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+            <div>
+              <Badge className="bg-crabby-red text-white">
+                <Languages className="mr-1 h-3.5 w-3.5" />
+                New: Chavacano Live Translator
+              </Badge>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+                Speak Tagalog. Be understood in Chavacano.
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
+                Tap the mic and let Crabby translate live, speak the phrase
+                aloud, and show a giant screen to a boatman, driver, or
+                server. The curated phrasebook keeps working even without
+                signal.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <Link
+                  href="/salita"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-crabby-black transition-colors hover:bg-crabby-cream"
+                >
+                  Open Chavacano Translator
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white/70">
+                  <Mic className="h-3.5 w-3.5 text-crabby-cream" />
+                  Live speech
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white/70">
+                  <WifiOff className="h-3.5 w-3.5 text-crabby-cream" />
+                  Offline cards
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur-sm sm:p-5">
+              <p className="text-[10px] font-bold tracking-[0.2em] text-crabby-cream/70 uppercase">
+                Say this to a boatman
+              </p>
+              <p className="mt-2 text-2xl leading-tight font-extrabold text-white">
+                De cuanto el pasaje na bote?
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-white/55">
+                How much is the boat fare? · deh KWAN-to el pa-SA-he na BO-te
+              </p>
+              <div className="mt-4 flex items-center gap-2 text-[11px] font-medium text-white/45">
+                <Mic className="h-3.5 w-3.5" />
+                {CHAVACANO_PHRASES.length} curated phrases · no signal needed
+              </div>
+            </div>
           </div>
         </div>
       </section>
