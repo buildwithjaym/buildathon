@@ -65,6 +65,11 @@ export function Footer() {
                   Trip Results Dashboard
                 </Link>
               </li>
+              <li>
+                <Link href="/salita" className="hover:text-crabby-red">
+                  Chavacano Translator
+                </Link>
+              </li>
             </ul>
           </div>
 
