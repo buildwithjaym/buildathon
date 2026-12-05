@@ -1,4 +1,9 @@
 import { QRCodeSVG } from "qrcode.react";
+import {
+  formatTripDateRange,
+  getTripDayDates,
+} from "@/lib/trip-dates";
+import { weatherForDay, type DayWeather } from "@/lib/weather";
 import { cn, formatPHP } from "@/lib/utils";
 import type {
   BudgetSummary,
@@ -26,6 +31,7 @@ interface PrintableItineraryProps {
   itinerary: ItineraryItem[];
   budget: BudgetSummary;
   shareUrl: string;
+  weatherDays?: DayWeather[];
   className?: string;
 }
 
@@ -34,6 +40,7 @@ export function PrintableItinerary({
   itinerary,
   budget,
   shareUrl,
+  weatherDays,
   className,
 }: PrintableItineraryProps) {
   const days = Array.from(
@@ -49,6 +56,11 @@ export function PrintableItinerary({
     prefs.dietaryPreference !== "No Specific Preference";
   const tripLabel =
     PRESET_LABELS[prefs.travelerPreset] ?? PRESET_LABELS.group;
+  const tripDates = getTripDayDates(prefs.startDate, prefs.durationDays);
+  const tripDateRange = formatTripDateRange(
+    prefs.startDate,
+    prefs.durationDays,
+  );
 
   return (
     <section
@@ -73,6 +85,7 @@ export function PrintableItinerary({
             Prepared for {prefs.travelers} traveler
             {prefs.travelers > 1 ? "s" : ""} · {itinerary.length} planned stop
             {itinerary.length === 1 ? "" : "s"}
+            {tripDateRange ? ` · ${tripDateRange}` : ""}
           </p>
         </div>
 
@@ -185,6 +198,8 @@ export function PrintableItinerary({
             (sum, item) => sum + item.estimatedGroupCost,
             0,
           );
+          const dayDate = tripDates[day - 1];
+          const dayWeather = weatherForDay(weatherDays, day);
 
           return (
             <section key={day} className="break-inside-avoid">
@@ -196,6 +211,18 @@ export function PrintableItinerary({
                   Stops: {formatPHP(daySubtotal)}
                 </p>
               </div>
+              {(dayDate || dayWeather) && (
+                <p className="mt-1 text-[10px] font-semibold text-neutral-600">
+                  {dayDate ? dayDate.longLabel : ""}
+                  {dayWeather
+                    ? `${dayDate ? " · " : ""}${
+                        dayWeather.label
+                      } · ${Math.round(dayWeather.tempMaxC)}°C · ${Math.round(
+                        dayWeather.precipitationProbability,
+                      )}% rain${dayWeather.source === "climatology" ? " (seasonal estimate)" : ""}`
+                    : ""}
+                </p>
+              )}
 
               {dayItems.length === 0 ? (
                 <p className="mt-2 text-[11px] text-neutral-500 italic">
