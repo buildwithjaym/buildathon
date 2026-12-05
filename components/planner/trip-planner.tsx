@@ -6,7 +6,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  CloudSun,
   MapPin,
   Sparkles,
   Users,
@@ -32,6 +34,13 @@ import {
   saveItinerary,
   saveTripPreferences,
 } from "@/lib/storage";
+import {
+  formatTripDateRange,
+  getNextWeekendStart,
+  getSuggestedStartDate,
+  getTripDayDates,
+  isValidISODate,
+} from "@/lib/trip-dates";
 import { cn, formatPHP, getBudgetTotals, getDefaultPresetPreferences } from "@/lib/utils";
 import type { TripPreferences } from "@/types/trip";
 
@@ -58,16 +67,30 @@ export function TripPlanner() {
     const timer = window.setTimeout(() => {
       const saved = loadTripPreferences();
       if (saved) {
-        setPrefs(saved);
+        setPrefs({
+          ...saved,
+          startDate: isValidISODate(saved.startDate)
+            ? saved.startDate
+            : getSuggestedStartDate(),
+        });
+      } else {
+        setPrefs((current) => ({
+          ...current,
+          startDate: getSuggestedStartDate(),
+        }));
       }
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   const { totalGroupBudget, perPersonBudget } = getBudgetTotals(prefs);
+  const tripDayDates = getTripDayDates(prefs.startDate, prefs.durationDays);
 
   const applyPreset = (preset: "solo" | "barkada") => {
-    const next = getDefaultPresetPreferences(preset);
+    const next = {
+      ...getDefaultPresetPreferences(preset),
+      startDate: getSuggestedStartDate(),
+    };
     setPrefs(next);
     setActivePresetLabel(
       preset === "solo"
@@ -83,6 +106,9 @@ export function TripPlanner() {
     }
     if (prefs.durationDays < 1 || prefs.durationDays > 4) {
       return "Trip duration must be between 1 and 4 days.";
+    }
+    if (prefs.startDate && !isValidISODate(prefs.startDate)) {
+      return "Please choose a valid trip start date.";
     }
     if (totalGroupBudget < 500) {
       return "Please set a total budget of at least ₱500.";
@@ -333,6 +359,107 @@ export function TripPlanner() {
                 </div>
               </div>
 
+              {/* C. Trip Dates */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="trip-start-date"
+                    className="flex items-center gap-2 text-base font-bold text-crabby-black"
+                  >
+                    <CalendarDays className="h-4 w-4 text-crabby-red" />
+                    Trip Start Date
+                  </label>
+                  <Badge className="bg-sky-100 text-sky-900">
+                    <CloudSun className="mr-1 h-3 w-3" />
+                    Weather-aware
+                  </Badge>
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-border bg-white p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <input
+                      id="trip-start-date"
+                      type="date"
+                      value={prefs.startDate ?? ""}
+                      onChange={(event) =>
+                        setPrefs((current) => ({
+                          ...current,
+                          startDate: event.target.value || undefined,
+                        }))
+                      }
+                      className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm font-semibold text-crabby-black shadow-2xs outline-none transition-colors focus-visible:border-crabby-red focus-visible:ring-2 focus-visible:ring-crabby-red/20 sm:max-w-xs"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrefs((current) => ({
+                            ...current,
+                            startDate: getSuggestedStartDate(),
+                          }))
+                        }
+                        className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-bold text-crabby-black transition-colors hover:border-crabby-red hover:text-crabby-red"
+                      >
+                        Tomorrow
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrefs((current) => ({
+                            ...current,
+                            startDate: getNextWeekendStart(),
+                          }))
+                        }
+                        className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-bold text-crabby-black transition-colors hover:border-crabby-red hover:text-crabby-red"
+                      >
+                        This weekend
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrefs((current) => ({
+                            ...current,
+                            startDate: undefined,
+                          }))
+                        }
+                        className="rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-crabby-black"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  {tripDayDates.length > 0 ? (
+                    <>
+                      <div className="flex flex-wrap gap-1.5">
+                        {tripDayDates.map((date) => (
+                          <span
+                            key={date.day}
+                            className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-950 ring-1 ring-sky-200"
+                          >
+                            Day {date.day} · {date.fullLabel}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {formatTripDateRange(
+                          prefs.startDate,
+                          prefs.durationDays,
+                        )}{" "}
+                        — Crabby checks the forecast and places island and
+                        waterfall days on the clearest windows.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Add a date to show real weekdays, a 16-day forecast, and
+                      weather-smart island scheduling. Dates beyond the forecast
+                      window fall back to seasonal estimates.
+                    </p>
+                  )}
+                </div>
+              </div>
+
               {/* C. Number of Travelers */}
               <div className="space-y-3">
                 <label className="flex items-center gap-2 text-base font-bold text-crabby-black">
@@ -454,6 +581,15 @@ export function TripPlanner() {
                       <dt className="text-muted-foreground">Duration</dt>
                       <dd className="font-bold text-crabby-black">
                         {prefs.durationDays} Day{prefs.durationDays > 1 ? "s" : ""}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-muted-foreground">Dates</dt>
+                      <dd className="text-right font-bold text-crabby-black">
+                        {formatTripDateRange(
+                          prefs.startDate,
+                          prefs.durationDays,
+                        ) || "Not set"}
                       </dd>
                     </div>
                     <div className="flex justify-between">
